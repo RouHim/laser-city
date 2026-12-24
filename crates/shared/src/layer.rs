@@ -1,7 +1,10 @@
 //! Map layers with default colors, laser operations and Overpass filters.
 
+use serde::{Deserialize, Serialize};
+
 /// The five map layers of laser-city.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Layer {
     Roads,
     Water,
@@ -217,5 +220,17 @@ mod tests {
     fn given_vector_engrave_when_reading_default_params_then_power_30_speed_100() {
         assert_eq!(LaserOperation::VectorEngrave.default_power(), 30);
         assert!((LaserOperation::VectorEngrave.default_speed_mm_s() - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn given_layer_when_serializing_then_lowercase_name() {
+        assert_eq!(
+            serde_json::to_string(&Layer::Roads).expect("serializable"),
+            "\"roads\""
+        );
+        assert_eq!(
+            serde_json::from_str::<Layer>("\"water\"").expect("deserializable"),
+            Layer::Water
+        );
     }
 }
