@@ -1,3 +1,10 @@
+## [0.3.1](https://github.com/RouHim/laser-city/compare/v0.3.0...v0.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* address cutout review findings ([#6](https://github.com/RouHim/laser-city/issues/6)) ([830647d](https://github.com/RouHim/laser-city/commit/830647d274a53a4d61231e88d9e43b1dfbb03e84))
+
 # [0.3.0](https://github.com/RouHim/laser-city/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
