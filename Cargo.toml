@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/shared", "crates/server", "crates/frontend"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+lto = true
