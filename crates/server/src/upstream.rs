@@ -24,7 +24,7 @@ pub struct UpstreamError(pub String);
 
 impl fmt::Display for UpstreamError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "upstream error: {}", self.0)
+        write!(f, "Fehler beim Kartendienst: {}", self.0)
     }
 }
 
@@ -68,34 +68,60 @@ impl Upstream for UreqUpstream {
             .get(&url)
             .header("User-Agent", &self.user_agent)
             .call()
-            .map_err(|error| UpstreamError(format!("geocoding request failed: {error}")))?;
+            .map_err(|error| {
+                UpstreamError(format!(
+                    "Ortssuche fehlgeschlagen ({error}). Bitte später erneut versuchen."
+                ))
+            })?;
         let body = response
             .body_mut()
             .with_config()
             .limit(MAX_UPSTREAM_BODY_BYTES)
             .read_to_string()
-            .map_err(|error| UpstreamError(format!("could not read geocoding body: {error}")))?;
-        laser_city_shared::geocoding::parse_nominatim_response(&body)
-            .map_err(|error| UpstreamError(error.to_string()))
+            .map_err(|error| {
+                UpstreamError(format!(
+                    "Antwort der Ortssuche konnte nicht gelesen werden ({error}). Bitte erneut versuchen."
+                ))
+            })?;
+        laser_city_shared::geocoding::parse_nominatim_response(&body).map_err(|error| {
+            UpstreamError(format!(
+                "Antwort der Ortssuche konnte nicht verarbeitet werden ({error}). Bitte erneut versuchen."
+            ))
+        })
     }
 
     fn fetch_layer(&self, bbox: &LatLonBbox, layer: Layer) -> Result<Vec<WayData>, UpstreamError> {
         let query = laser_city_shared::overpass_query::build_overpass_query(bbox, &[layer])
-            .map_err(|error| UpstreamError(error.to_string()))?;
+            .map_err(|error| {
+                UpstreamError(format!(
+                    "Kartenanfrage konnte nicht erstellt werden ({error})."
+                ))
+            })?;
         let mut response = self
             .agent
             .post(&self.overpass_url)
             .header("User-Agent", &self.user_agent)
             .send_form([("data", query.as_str())])
-            .map_err(|error| UpstreamError(format!("overpass request failed: {error}")))?;
+            .map_err(|error| {
+                UpstreamError(format!(
+                    "Kartenanfrage fehlgeschlagen ({error}). Bitte später erneut versuchen."
+                ))
+            })?;
         let body = response
             .body_mut()
             .with_config()
             .limit(MAX_UPSTREAM_BODY_BYTES)
             .read_to_string()
-            .map_err(|error| UpstreamError(format!("could not read overpass body: {error}")))?;
-        let parsed = laser_city_shared::osm_model::OverpassResponse::parse(&body)
-            .map_err(|error| UpstreamError(error.to_string()))?;
+            .map_err(|error| {
+                UpstreamError(format!(
+                    "Kartenantwort konnte nicht gelesen werden ({error}). Bitte erneut versuchen."
+                ))
+            })?;
+        let parsed = laser_city_shared::osm_model::OverpassResponse::parse(&body).map_err(|error| {
+            UpstreamError(format!(
+                "Kartenantwort konnte nicht verarbeitet werden ({error}). Bitte erneut versuchen."
+            ))
+        })?;
         Ok(parsed
             .ways()
             .map(|way| WayData {

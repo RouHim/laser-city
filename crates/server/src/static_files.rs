@@ -39,7 +39,7 @@ fn serve_asset(path: &str) -> Response {
             content.data.into_owned(),
         )
             .into_response(),
-        None => (StatusCode::NOT_FOUND, "not found").into_response(),
+        None => (StatusCode::NOT_FOUND, "Datei nicht gefunden").into_response(),
     }
 }
 
@@ -102,6 +102,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(body.contains("Datei nicht gefunden"));
     }
 
     fn spa_app() -> Router {
@@ -140,5 +143,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(body.contains("Datei nicht gefunden"));
     }
 }

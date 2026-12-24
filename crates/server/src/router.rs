@@ -71,7 +71,9 @@ mod tests {
         fn geocode(&self, _query: &str) -> Result<Vec<Place>, UpstreamError> {
             *self.geocode_calls.lock().unwrap() += 1;
             if self.fail {
-                return Err(UpstreamError("upstream down".to_string()));
+                return Err(UpstreamError(
+                    "Ortssuche im Test nicht erreichbar".to_string(),
+                ));
             }
             Ok(vec![Place {
                 display_name: "Berlin, Deutschland".to_string(),
@@ -88,7 +90,9 @@ mod tests {
         ) -> Result<Vec<WayData>, UpstreamError> {
             *self.map_calls.lock().unwrap() += 1;
             if self.fail {
-                return Err(UpstreamError("upstream down".to_string()));
+                return Err(UpstreamError(
+                    "Kartendaten im Test nicht erreichbar".to_string(),
+                ));
             }
             Ok(vec![WayData {
                 id: 4_773_465,
@@ -193,7 +197,10 @@ mod tests {
         assert_eq!(first.status(), StatusCode::OK);
         assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
         let json: serde_json::Value = serde_json::from_str(&body_string(second).await).unwrap();
-        assert!(json["error"].as_str().unwrap().contains("rate limit"));
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Zu viele Anfragen: Die Ortssuche erlaubt maximal 1 Anfrage pro Sekunde. Bitte einen Moment warten und erneut versuchen."
+        );
         assert_eq!(*mock.geocode_calls.lock().unwrap(), 1);
     }
 
@@ -205,7 +212,10 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].is_string());
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Fehlender Query-Parameter 'q': bitte einen Suchbegriff angeben (z. B. ?q=Berlin)."
+        );
     }
 
     #[tokio::test]
@@ -219,7 +229,10 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].as_str().unwrap().contains("upstream down"));
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Fehler beim Kartendienst: Ortssuche im Test nicht erreichbar"
+        );
     }
 
     #[tokio::test]
@@ -261,6 +274,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_two_different_map_requests_in_interval_when_fetching_map_then_second_is_rate_limited()
+     {
+        let mock = Arc::new(MockUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        let other_body = r#"{
+            "bbox": { "south": 52.53, "west": 13.404, "north": 52.531, "east": 13.405 },
+            "layers": ["roads"]
+        }"#;
+
+        let first = app
+            .clone()
+            .oneshot(post_map_request(VALID_MAP_BODY))
+            .await
+            .unwrap();
+        let second = app.oneshot(post_map_request(other_body)).await.unwrap();
+
+        assert_eq!(first.status(), StatusCode::OK);
+        assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+        let json: serde_json::Value = serde_json::from_str(&body_string(second).await).unwrap();
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Zu viele Kartenanfragen: bitte einen Moment warten und erneut versuchen."
+        );
+        assert_eq!(*mock.map_calls.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
     async fn given_inverted_bbox_when_fetching_map_then_returns_bad_request() {
         let app = build_router(test_state(Arc::new(MockUpstream::new())));
         let body = r#"{
@@ -272,7 +312,32 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].is_string());
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Der Kartenausschnitt ist ungültig (Süden muss unter Norden und Westen links von Osten liegen). Bitte den Ausschnitt anpassen."
+        );
+    }
+
+    #[tokio::test]
+    async fn given_latitude_out_of_range_when_fetching_map_then_returns_bad_request_with_german_hint()
+     {
+        let mock = Arc::new(MockUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        let body = r#"{
+            "bbox": { "south": 89.0, "west": 13.404, "north": 89.5, "east": 13.405 },
+            "layers": ["roads"]
+        }"#;
+
+        let response = app.oneshot(post_map_request(body)).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Breitengrad 89 liegt außerhalb des Web-Mercator-Bereichs (±85,0511°). Bitte einen anderen Ausschnitt wählen."
+        );
+        // Upstream darf bei Validierungsfehler nicht kontaktiert werden:
+        assert_eq!(*mock.map_calls.lock().unwrap(), 0);
     }
 
     #[tokio::test]
@@ -286,6 +351,11 @@ mod tests {
         let response = app.oneshot(post_map_request(body)).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Keine Layer ausgewählt: bitte mindestens einen Layer aktivieren."
+        );
     }
 
     #[tokio::test]
@@ -296,7 +366,10 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].is_string());
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Ungültige Anfrage: bitte einen gültigen JSON-Body mit Content-Type application/json senden."
+        );
     }
 
     #[tokio::test]
@@ -313,7 +386,10 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].as_str().unwrap().contains("too large"));
+        let message = json["error"].as_str().unwrap();
+        assert!(message.contains("zu groß"));
+        assert!(message.contains("5 km × 5 km"));
+        assert!(message.contains("kleineren Ausschnitt"));
         // Upstream darf bei Validierungsfehler nicht kontaktiert werden:
         assert_eq!(*mock.map_calls.lock().unwrap(), 0);
     }
@@ -326,6 +402,9 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
-        assert!(json["error"].as_str().unwrap().contains("upstream down"));
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Fehler beim Kartendienst: Kartendaten im Test nicht erreichbar"
+        );
     }
 }

@@ -13,6 +13,7 @@ use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use laser_city_shared::bbox::LatLonBbox;
+use laser_city_shared::error::GeoError;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -40,7 +41,10 @@ pub async fn geocode_handler(
         .trim()
         .to_string();
     if query.is_empty() {
-        return error_response(StatusCode::BAD_REQUEST, "missing query parameter 'q'");
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Fehlender Query-Parameter 'q': bitte einen Suchbegriff angeben (z. B. ?q=Berlin).",
+        );
     }
 
     let now = Instant::now();
@@ -51,7 +55,7 @@ pub async fn geocode_handler(
     if !state.geocode_limiter.check_and_record(now) {
         return error_response(
             StatusCode::TOO_MANY_REQUESTS,
-            "rate limit: max 1 geocoding request per second",
+            "Zu viele Anfragen: Die Ortssuche erlaubt maximal 1 Anfrage pro Sekunde. Bitte einen Moment warten und erneut versuchen.",
         );
     }
 
@@ -66,13 +70,17 @@ pub async fn geocode_handler(
             }
             Err(error) => error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                &format!("serialization failed: {error}"),
+                &format!(
+                    "Interner Fehler: Die Antwort konnte nicht erstellt werden ({error}). Bitte erneut versuchen."
+                ),
             ),
         },
         Ok(Err(error)) => error_response(StatusCode::BAD_GATEWAY, &error.to_string()),
         Err(error) => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
-            &format!("task failed: {error}"),
+            &format!(
+                "Interner Fehler: Die Bearbeitung wurde abgebrochen ({error}). Bitte erneut versuchen."
+            ),
         ),
     }
 }
@@ -84,8 +92,11 @@ pub async fn map_handler(
 ) -> Response {
     let Json(request) = match payload {
         Ok(json) => json,
-        Err(rejection) => {
-            return error_response(StatusCode::BAD_REQUEST, &rejection.body_text());
+        Err(_rejection) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Ungültige Anfrage: bitte einen gültigen JSON-Body mit Content-Type application/json senden.",
+            );
         }
     };
 
@@ -96,12 +107,14 @@ pub async fn map_handler(
         request.bbox.east,
     ) {
         Ok(bbox) => bbox,
-        Err(error) => return error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+        Err(error) => {
+            return error_response(StatusCode::BAD_REQUEST, &bbox_error_message(&error));
+        }
     };
     if request.layers.is_empty() {
         return error_response(
             StatusCode::BAD_REQUEST,
-            "no layers selected: choose at least one layer",
+            "Keine Layer ausgewählt: bitte mindestens einen Layer aktivieren.",
         );
     }
 
@@ -110,7 +123,7 @@ pub async fn map_handler(
         return error_response(
             StatusCode::BAD_REQUEST,
             &format!(
-                "map extent too large ({:.1} km × {:.1} km): maximum is 5 km × 5 km — please choose a smaller area",
+                "Der Kartenausschnitt ist zu groß ({:.1} km × {:.1} km): maximal sind 5 km × 5 km erlaubt. Bitte einen kleineren Ausschnitt wählen.",
                 extent.width_m() / 1000.0,
                 extent.height_m() / 1000.0
             ),
@@ -127,7 +140,7 @@ pub async fn map_handler(
     if !state.map_limiter.check_and_record(now) {
         return error_response(
             StatusCode::TOO_MANY_REQUESTS,
-            "rate limit: map requests too frequent",
+            "Zu viele Kartenanfragen: bitte einen Moment warten und erneut versuchen.",
         );
     }
 
@@ -152,7 +165,9 @@ pub async fn map_handler(
             Err(error) => {
                 return error_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    &format!("task failed: {error}"),
+                    &format!(
+                        "Interner Fehler: Die Bearbeitung wurde abgebrochen ({error}). Bitte erneut versuchen."
+                    ),
                 );
             }
         }
@@ -165,8 +180,26 @@ pub async fn map_handler(
         }
         Err(error) => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
-            &format!("serialization failed: {error}"),
+            &format!(
+                "Interner Fehler: Die Antwort konnte nicht erstellt werden ({error}). Bitte erneut versuchen."
+            ),
         ),
+    }
+}
+
+/// Maps a bbox validation error to an actionable German message.
+/// Wording is aligned with the frontend so the UI sounds consistent.
+fn bbox_error_message(error: &GeoError) -> String {
+    match error {
+        GeoError::LatitudeOutOfRange(lat) => format!(
+            "Breitengrad {lat} liegt außerhalb des Web-Mercator-Bereichs (±85,0511°). Bitte einen anderen Ausschnitt wählen."
+        ),
+        GeoError::InvalidBoundingBox => concat!(
+            "Der Kartenausschnitt ist ungültig (Süden muss unter Norden und Westen links von ",
+            "Osten liegen). Bitte den Ausschnitt anpassen."
+        )
+        .to_string(),
+        _ => "Der Kartenausschnitt ist ungültig. Bitte den Ausschnitt anpassen.".to_string(),
     }
 }
 
@@ -178,6 +211,9 @@ fn error_response(status: StatusCode, message: &str) -> Response {
     let body = serde_json::to_string(&ErrorBody {
         error: message.to_string(),
     })
-    .unwrap_or_else(|_| r#"{"error":"serialization failed"}"#.to_string());
+    .unwrap_or_else(|_| {
+        r#"{"error":"Interner Fehler: Die Fehlermeldung konnte nicht erstellt werden."}"#
+            .to_string()
+    });
     json_response(status, body)
 }
