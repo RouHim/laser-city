@@ -3,6 +3,8 @@
 /crates/frontend/dist
 /probe/
 **/*.rs.bk
+/node_modules/
+.env
 
 # impeccable install created copies for harnesses this project does not use.
 # Only .vibe/ (this harness) and .impeccable/ (design state) are committed.
