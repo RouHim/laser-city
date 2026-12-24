@@ -21,6 +21,16 @@ pub async fn serve_asset_path(Path(path): Path<String>) -> Response {
     serve_asset(&path)
 }
 
+/// Fallback für Root-relative Asset-Pfade (trunk-Default) und SPA-Routen.
+/// Nutzt die URI direkt, da Fallback-Routen keine Pfad-Parameter haben.
+pub async fn serve_spa(uri: axum::http::Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    if path.is_empty() {
+        return serve_asset("index.html");
+    }
+    serve_asset(path)
+}
+
 fn serve_asset(path: &str) -> Response {
     match FrontendAssets::get(path) {
         Some(content) => (
@@ -85,6 +95,44 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/assets/gibt-es-nicht.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    fn spa_app() -> Router {
+        Router::new().fallback(serve_spa)
+    }
+
+    #[tokio::test]
+    async fn given_root_relative_asset_path_when_requesting_spa_then_serves_file() {
+        let response = spa_app()
+            .oneshot(
+                Request::builder()
+                    .uri("/index.html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "text/html; charset=utf-8"
+        );
+    }
+
+    #[tokio::test]
+    async fn given_unknown_root_path_when_requesting_spa_then_returns_404() {
+        let response = spa_app()
+            .oneshot(
+                Request::builder()
+                    .uri("/gibt-es-nicht.js")
                     .body(Body::empty())
                     .unwrap(),
             )

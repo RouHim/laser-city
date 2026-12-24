@@ -102,7 +102,13 @@ pub fn generate_xcs(
             z_order += 1;
             let display_id = ids.next_id();
             let geometry = LocalPathGeometry::new(canvas, path);
-            displays.push(path_display(&display_id, &group_id, &layer.style, &geometry, z_order));
+            displays.push(path_display(
+                &display_id,
+                &group_id,
+                &layer.style,
+                &geometry,
+                z_order,
+            ));
             processing.push(json!([
                 display_id,
                 processing_entry(layer.style.operation, "PATH")
@@ -504,10 +510,7 @@ mod tests {
     fn given_roads_layer_when_generating_xcs_then_layer_data_contains_layer_color() {
         let value = generate(&one_road_path());
 
-        assert_eq!(
-            value["canvas"][0]["layerData"]["#1a1a1a"]["visible"],
-            true
-        );
+        assert_eq!(value["canvas"][0]["layerData"]["#1a1a1a"]["visible"], true);
     }
 
     #[test]
@@ -548,8 +551,13 @@ mod tests {
             ]],
         }];
 
-        let json = generate_xcs(&canvas, &layers, &sample_options(), &mut SequentialIds::new())
-            .expect("generation succeeds");
+        let json = generate_xcs(
+            &canvas,
+            &layers,
+            &sample_options(),
+            &mut SequentialIds::new(),
+        )
+        .expect("generation succeeds");
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let display = &value["canvas"][0]["displays"][0];
 

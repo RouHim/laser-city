@@ -20,7 +20,10 @@ mod tests {
     fn given_lat_lon_path_when_projecting_then_each_point_projects_in_order() {
         let path = vec![
             LatLon { lat: 0.0, lon: 0.0 },
-            LatLon { lat: 0.0, lon: 180.0 },
+            LatLon {
+                lat: 0.0,
+                lon: 180.0,
+            },
         ];
 
         let projected = project_path(&path);

@@ -190,7 +190,10 @@ mod tests {
 
     #[test]
     fn given_roads_layer_when_reading_defaults_then_engrave_with_dark_color() {
-        assert_eq!(Layer::Roads.default_operation(), LaserOperation::VectorEngrave);
+        assert_eq!(
+            Layer::Roads.default_operation(),
+            LaserOperation::VectorEngrave
+        );
         assert_eq!(Layer::Roads.color(), "#1a1a1a");
     }
 

@@ -17,7 +17,12 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 pub fn build_app(state: Arc<AppState>) -> Router {
     build_router(state)
         .route("/", get(crate::static_files::serve_root))
-        .route("/assets/{*path}", get(crate::static_files::serve_asset_path))
+        .route(
+            "/assets/{*path}",
+            get(crate::static_files::serve_asset_path),
+        )
+        // trunk erzeugt standardmäßig Root-relative Asset-URLs → Fallback bedient sie.
+        .fallback(crate::static_files::serve_spa)
 }
 
 #[cfg(test)]
@@ -116,10 +121,7 @@ mod tests {
     }
 
     fn get_request(uri: &str) -> Request<Body> {
-        Request::builder()
-            .uri(uri)
-            .body(Body::empty())
-            .unwrap()
+        Request::builder().uri(uri).body(Body::empty()).unwrap()
     }
 
     fn post_map_request(body: &str) -> Request<Body> {
@@ -190,8 +192,7 @@ mod tests {
 
         assert_eq!(first.status(), StatusCode::OK);
         assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(second).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(second).await).unwrap();
         assert!(json["error"].as_str().unwrap().contains("rate limit"));
         assert_eq!(*mock.geocode_calls.lock().unwrap(), 1);
     }
@@ -203,8 +204,7 @@ mod tests {
         let response = app.oneshot(get_request("/api/geocode")).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert!(json["error"].is_string());
     }
 
@@ -218,8 +218,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert!(json["error"].as_str().unwrap().contains("upstream down"));
     }
 
@@ -231,11 +230,16 @@ mod tests {
         let response = app.oneshot(post_map_request(VALID_MAP_BODY)).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert_eq!(json["layers"][0]["layer"], "roads");
         assert_eq!(json["layers"][0]["ways"][0]["id"], 4_773_465);
-        assert_eq!(json["layers"][0]["ways"][0]["geometry"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            json["layers"][0]["ways"][0]["geometry"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
         assert_eq!(*mock.map_calls.lock().unwrap(), 1);
     }
 
@@ -267,8 +271,7 @@ mod tests {
         let response = app.oneshot(post_map_request(body)).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert!(json["error"].is_string());
     }
 
@@ -292,9 +295,27 @@ mod tests {
         let response = app.oneshot(post_map_request("not json")).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert!(json["error"].is_string());
+    }
+
+    #[tokio::test]
+    async fn given_oversized_bbox_when_fetching_map_then_returns_bad_request_with_hint() {
+        let mock = Arc::new(MockUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        // Berlin-Stadt-BBox: ~44 km × ~54 km → über dem 5-km-Limit.
+        let body = r#"{
+            "bbox": { "south": 52.3, "west": 13.0, "north": 52.7, "east": 13.8 },
+            "layers": ["roads"]
+        }"#;
+
+        let response = app.oneshot(post_map_request(body)).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
+        assert!(json["error"].as_str().unwrap().contains("too large"));
+        // Upstream darf bei Validierungsfehler nicht kontaktiert werden:
+        assert_eq!(*mock.map_calls.lock().unwrap(), 0);
     }
 
     #[tokio::test]
@@ -304,8 +325,7 @@ mod tests {
         let response = app.oneshot(post_map_request(VALID_MAP_BODY)).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
-        let json: serde_json::Value =
-            serde_json::from_str(&body_string(response).await).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert!(json["error"].as_str().unwrap().contains("upstream down"));
     }
 }

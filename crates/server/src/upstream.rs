@@ -7,6 +7,10 @@ use laser_city_shared::layer::Layer;
 use laser_city_shared::osm_model::LatLon;
 use std::fmt;
 
+/// Maximales Upstream-Body-Limit (64 MiB) — über ureqs Default von 10 MiB
+/// hinaus, da große Overpass-Antworten sonst beim Lesen abschneiden.
+const MAX_UPSTREAM_BODY_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Ein Way mit Inline-Geometrie aus der Overpass-Antwort.
 #[derive(Debug, Clone)]
 pub struct WayData {
@@ -67,6 +71,8 @@ impl Upstream for UreqUpstream {
             .map_err(|error| UpstreamError(format!("geocoding request failed: {error}")))?;
         let body = response
             .body_mut()
+            .with_config()
+            .limit(MAX_UPSTREAM_BODY_BYTES)
             .read_to_string()
             .map_err(|error| UpstreamError(format!("could not read geocoding body: {error}")))?;
         laser_city_shared::geocoding::parse_nominatim_response(&body)
@@ -84,6 +90,8 @@ impl Upstream for UreqUpstream {
             .map_err(|error| UpstreamError(format!("overpass request failed: {error}")))?;
         let body = response
             .body_mut()
+            .with_config()
+            .limit(MAX_UPSTREAM_BODY_BYTES)
             .read_to_string()
             .map_err(|error| UpstreamError(format!("could not read overpass body: {error}")))?;
         let parsed = laser_city_shared::osm_model::OverpassResponse::parse(&body)

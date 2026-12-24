@@ -1,4 +1,4 @@
-//! Karte „6 · Export“: .xcs- und .svg-Download (clientseitig erzeugt).
+//! Karte „7 · Export“: .xcs- und .svg-Download (clientseitig erzeugt).
 
 use std::collections::HashSet;
 
@@ -14,6 +14,7 @@ use crate::model::{ExportInput, ExportStatus, MapState, PreviewState, collect_ex
 fn handle_export(
     status: RwSignal<Option<ExportStatus>>,
     place: RwSignal<Option<GeocodeResult>>,
+    span_m: RwSignal<String>,
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
@@ -24,6 +25,7 @@ fn handle_export(
     let result = collect_export_input(
         place.get().as_ref(),
         &width_input.get(),
+        &span_m.get(),
         &map_state.get(),
         &enabled.get(),
         show_frame.get(),
@@ -38,6 +40,7 @@ fn handle_export(
 #[component]
 pub fn ExportCard(
     place: RwSignal<Option<GeocodeResult>>,
+    span_m: RwSignal<String>,
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
@@ -50,6 +53,7 @@ pub fn ExportCard(
         handle_export(
             export_status,
             place,
+            span_m,
             width_input,
             map_state,
             enabled,
@@ -62,6 +66,7 @@ pub fn ExportCard(
         handle_export(
             export_status,
             place,
+            span_m,
             width_input,
             map_state,
             enabled,
@@ -72,7 +77,7 @@ pub fn ExportCard(
 
     view! {
         <section class="card">
-            <h2>{"6 · Export"}</h2>
+            <h2>{"7 · Export"}</h2>
             <div class="export-row">
                 <button
                     type="button"

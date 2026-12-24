@@ -17,6 +17,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Maximale Kantenlänge eines Karten-Ausschnitts in projizierten Metern (5 km).
+const MAX_EXTENT_M: f64 = 5000.0;
+
 /// Geteilter Anwendungszustand (Upstream als Trait → in Tests mockbar).
 pub struct AppState {
     pub upstream: Arc<dyn Upstream>,
@@ -54,8 +57,7 @@ pub async fn geocode_handler(
 
     let upstream = state.upstream.clone();
     let query_for_upstream = query.clone();
-    let result =
-        tokio::task::spawn_blocking(move || upstream.geocode(&query_for_upstream)).await;
+    let result = tokio::task::spawn_blocking(move || upstream.geocode(&query_for_upstream)).await;
     match result {
         Ok(Ok(places)) => match serde_json::to_string(&places) {
             Ok(body) => {
@@ -100,6 +102,18 @@ pub async fn map_handler(
         return error_response(
             StatusCode::BAD_REQUEST,
             "no layers selected: choose at least one layer",
+        );
+    }
+
+    let extent = bbox.to_extent();
+    if extent.width_m() > MAX_EXTENT_M || extent.height_m() > MAX_EXTENT_M {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            &format!(
+                "map extent too large ({:.1} km × {:.1} km): maximum is 5 km × 5 km — please choose a smaller area",
+                extent.width_m() / 1000.0,
+                extent.height_m() / 1000.0
+            ),
         );
     }
 

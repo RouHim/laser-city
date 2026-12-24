@@ -89,10 +89,7 @@ mod tests {
         let response = OverpassResponse::parse(FIXTURE).expect("fixture parses");
 
         let tags = response.elements[0].tags.as_ref().expect("way has tags");
-        assert_eq!(
-            tags.get("cycleway:left").map(String::as_str),
-            Some("no")
-        );
+        assert_eq!(tags.get("cycleway:left").map(String::as_str), Some("no"));
     }
 
     #[test]

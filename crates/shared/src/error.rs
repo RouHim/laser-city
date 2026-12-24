@@ -15,6 +15,8 @@ pub enum GeoError {
     NoLayersSelected,
     /// Serialization of an export document failed.
     ExportFailed(String),
+    /// A map span in meters is not positive and finite.
+    InvalidSpanM(f64),
 }
 
 impl fmt::Display for GeoError {
@@ -36,6 +38,10 @@ impl fmt::Display for GeoError {
                 write!(f, "no layers selected: choose at least one layer")
             }
             Self::ExportFailed(reason) => write!(f, "export failed: {reason}"),
+            Self::InvalidSpanM(span) => write!(
+                f,
+                "span of {span} m is invalid: must be a positive finite number"
+            ),
         }
     }
 }

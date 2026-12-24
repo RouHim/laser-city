@@ -11,7 +11,8 @@ use crate::card_search::SearchCard;
 use crate::card_settings::SettingsCard;
 use crate::dto::GeocodeResult;
 use crate::model::{
-    MapState, PreviewState, SearchState, build_preview, default_enabled_layers, parse_width_mm,
+    MapState, PreviewState, SearchState, build_bbox_around, build_preview, default_enabled_layers,
+    parse_span_m, parse_width_mm,
 };
 
 #[component]
@@ -20,15 +21,17 @@ pub fn App() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let search_state = RwSignal::new(SearchState::Idle);
     let place = RwSignal::new(None::<GeocodeResult>);
+    let span_m = RwSignal::new("2000".to_string());
     let width_input = RwSignal::new("200".to_string());
     let enabled = RwSignal::new(default_enabled_layers());
     let show_frame = RwSignal::new(true);
     let map_state = RwSignal::new(MapState::Idle);
 
-    // Kartendaten neu laden, wenn sich Ort oder Layer-Auswahl ändern.
+    // Kartendaten neu laden, wenn sich Ort, Ausschnitt oder Layer ändern.
     Effect::new(move || {
         let current_place = place.get();
         let current_enabled = enabled.get();
+        let span_raw = span_m.get();
         let Some(current_place) = current_place else {
             map_state.set(MapState::Idle);
             return;
@@ -37,7 +40,19 @@ pub fn App() -> impl IntoView {
             map_state.set(MapState::Idle);
             return;
         }
-        let bbox = current_place.bbox;
+        // Ungültige Span-Eingabe: nicht laden; die Preview-Memo zeigt
+        // die actionable Fehlermeldung an.
+        let Ok(span_value) = parse_span_m(&span_raw) else {
+            map_state.set(MapState::Idle);
+            return;
+        };
+        let bbox = match build_bbox_around(&current_place, span_value) {
+            Ok(bbox) => bbox,
+            Err(message) => {
+                map_state.set(MapState::Error(message));
+                return;
+            }
+        };
         let layers: Vec<Layer> = Layer::ALL
             .iter()
             .copied()
@@ -47,9 +62,10 @@ pub fn App() -> impl IntoView {
         spawn_local(async move {
             let result = api::fetch_map(bbox, layers).await;
             // Veraltete Antworten verwerfen: nur anwenden, wenn die
-            // Auswahl noch zur Anfrage passt.
-            let still_current =
-                place.get().is_some_and(|p| p.bbox == bbox) && enabled.get() == current_enabled;
+            // Auswahl (Ort, Ausschnitt, Layer) noch zur Anfrage passt.
+            let still_current = place.get().as_ref() == Some(&current_place)
+                && span_m.get() == span_raw
+                && enabled.get() == current_enabled;
             if !still_current {
                 return;
             }
@@ -69,6 +85,14 @@ pub fn App() -> impl IntoView {
             Ok(width_mm) => width_mm,
             Err(message) => return PreviewState::Error(message),
         };
+        let span_value = match parse_span_m(&span_m.get()) {
+            Ok(span_value) => span_value,
+            Err(message) => return PreviewState::Error(message),
+        };
+        let bbox = match build_bbox_around(&current_place, span_value) {
+            Ok(bbox) => bbox,
+            Err(message) => return PreviewState::Error(message),
+        };
         let current_enabled = enabled.get();
         if current_enabled.is_empty() {
             return PreviewState::Error("Bitte mindestens einen Layer aktivieren.".to_string());
@@ -78,7 +102,7 @@ pub fn App() -> impl IntoView {
             MapState::Error(message) => PreviewState::Error(message),
             MapState::Ready(response) => {
                 match build_preview(
-                    &current_place.bbox,
+                    &bbox,
                     width_mm,
                     &response,
                     &current_enabled,
@@ -105,9 +129,15 @@ pub fn App() -> impl IntoView {
             <main class="layout">
                 <div class="controls">
                     <SearchCard query=query search_state=search_state place=place />
-                    <SettingsCard width_input=width_input enabled=enabled show_frame=show_frame />
+                    <SettingsCard
+                        span_m=span_m
+                        width_input=width_input
+                        enabled=enabled
+                        show_frame=show_frame
+                    />
                     <ExportCard
                         place=place
+                        span_m=span_m
                         width_input=width_input
                         map_state=map_state
                         enabled=enabled

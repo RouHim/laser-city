@@ -35,6 +35,25 @@ impl LatLonBbox {
         })
     }
 
+    /// Baut einen quadratischen Ausschnitt um ein Zentrum (`lat`/`lon`)
+    /// mit Kantenlänge `span_m` in Metern. Die Längengrad-Spanne wird
+    /// durch cos(lat) korrigiert, damit beide Kanten in Metern gleich lang sind.
+    pub fn around_center(lat: f64, lon: f64, span_m: f64) -> Result<Self, GeoError> {
+        if !span_m.is_finite() || span_m <= 0.0 {
+            return Err(GeoError::InvalidSpanM(span_m));
+        }
+        const METERS_PER_DEGREE_LAT: f64 = 111_320.0;
+        let half_lat = (span_m / 2.0) / METERS_PER_DEGREE_LAT;
+        let cos_lat = lat.to_radians().cos().abs().max(0.01);
+        let half_lon = (span_m / 2.0) / (METERS_PER_DEGREE_LAT * cos_lat);
+        Self::new(
+            lat - half_lat,
+            lon - half_lon,
+            lat + half_lat,
+            lon + half_lon,
+        )
+    }
+
     /// Formats the box as an Overpass QL bbox literal, e.g.
     /// `(52.52,13.404,52.521,13.405)`.
     pub fn overpass_literal(&self) -> String {
@@ -92,5 +111,27 @@ mod tests {
         let via_bbox = bbox.to_extent();
         let direct = MapExtent::from_lat_lon_bbox(52.0, 13.0, 53.0, 14.0).expect("valid bbox");
         assert_eq!(via_bbox, direct);
+    }
+
+    #[test]
+    fn given_center_and_span_when_building_around_center_then_bbox_is_centered() {
+        let bbox = LatLonBbox::around_center(52.52, 13.405, 2000.0).expect("valid span");
+
+        // Zentrum bleibt Zentrum:
+        assert!(((bbox.south + bbox.north) / 2.0 - 52.52).abs() < 1e-9);
+        assert!(((bbox.west + bbox.east) / 2.0 - 13.405).abs() < 1e-9);
+        // Süd/Nord-Spanne entspricht 2000 m (1 Grad lat ≈ 111320 m):
+        let lat_span = bbox.north - bbox.south;
+        assert!((lat_span - 2000.0 / 111_320.0).abs() < 1e-9);
+        // West/Ost ist weiter auseinander (cos(lat) < 1 auf 52°):
+        assert!(bbox.east - bbox.west > lat_span);
+    }
+
+    #[test]
+    fn given_zero_span_when_building_around_center_then_returns_error() {
+        assert_eq!(
+            LatLonBbox::around_center(52.52, 13.405, 0.0),
+            Err(GeoError::InvalidSpanM(0.0))
+        );
     }
 }

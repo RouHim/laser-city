@@ -119,7 +119,8 @@ mod tests {
 
     #[test]
     fn given_unparseable_coordinate_when_parsing_then_returns_error() {
-        let json = r#"[{"display_name":"X","lat":"abc","lon":"13.4","boundingbox":["1","2","3","4"]}]"#;
+        let json =
+            r#"[{"display_name":"X","lat":"abc","lon":"13.4","boundingbox":["1","2","3","4"]}]"#;
 
         assert!(parse_nominatim_response(json).is_err());
     }

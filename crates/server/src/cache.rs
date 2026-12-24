@@ -39,7 +39,13 @@ impl TtlCache {
     /// Stores a value under `key`, replacing any previous entry.
     pub fn insert(&self, key: String, value: String, now: Instant) {
         let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
-        entries.insert(key, CacheEntry { value, inserted: now });
+        entries.insert(
+            key,
+            CacheEntry {
+                value,
+                inserted: now,
+            },
+        );
     }
 }
 

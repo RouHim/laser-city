@@ -116,10 +116,7 @@ mod tests {
     fn given_canvas_when_projecting_center_then_point_lands_at_center() {
         let canvas = MmCanvas::new(sample_extent(), 128.0).expect("valid width");
 
-        let center = canvas.project(ProjectedPoint {
-            x: 512.0,
-            y: 256.0,
-        });
+        let center = canvas.project(ProjectedPoint { x: 512.0, y: 256.0 });
         assert_close(center.x, 64.0);
         assert_close(center.y, 32.0);
     }

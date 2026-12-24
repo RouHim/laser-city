@@ -79,7 +79,8 @@ pub fn SearchCard(
                                         )
                                     }
                                     children=move |result: GeocodeResult| {
-                                        let bbox = result.bbox;
+                                        let lat = result.lat;
+                                        let lon = result.lon;
                                         let name = result.display_name.clone();
                                         view! {
                                             <li>
@@ -87,7 +88,9 @@ pub fn SearchCard(
                                                     type="button"
                                                     class="result-button"
                                                     class:selected=move || {
-                                                        place.get().is_some_and(|p| p.bbox == bbox)
+                                                        place.get().is_some_and(|p| {
+                                                            p.lat == lat && p.lon == lon
+                                                        })
                                                     }
                                                     on:click=move |_| place.set(Some(result.clone()))
                                                 >

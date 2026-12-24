@@ -75,17 +75,24 @@ pub struct ExportInput {
 
 /// Sammelt die Export-Eingaben aus dem aktuellen UI-Zustand.
 ///
-/// Fehler sind actionable deutsch formuliert, damit sie direkt in der
-/// UI angezeigt werden können.
+/// Die Bounding Box wird aus Orts-Zentrum und Ausschnitt-Größe abgeleitet
+/// (nicht aus der rohen Nominatim-BBox). Fehler sind actionable deutsch
+/// formuliert, damit sie direkt in der UI angezeigt werden können.
 pub fn collect_export_input(
     place: Option<&GeocodeResult>,
     width_raw: &str,
+    span_raw: &str,
     map_state: &MapState,
     enabled: &HashSet<Layer>,
     show_frame: bool,
 ) -> Result<ExportInput, String> {
     let place = place.ok_or_else(|| "Bitte zuerst einen Ort auswählen.".to_string())?;
     let width_mm = parse_width_mm(width_raw)?;
+    let span_m = parse_span_m(span_raw)?;
+    let bbox = build_bbox_around(place, span_m)?;
+    if enabled.is_empty() {
+        return Err("Bitte mindestens einen Layer aktivieren.".to_string());
+    }
     let response = match map_state {
         MapState::Ready(response) => response.clone(),
         MapState::Loading => {
@@ -96,7 +103,7 @@ pub fn collect_export_input(
     };
     Ok(ExportInput {
         place_name: place.display_name.clone(),
-        bbox: place.bbox,
+        bbox,
         width_mm,
         response,
         enabled: enabled.clone(),
@@ -143,6 +150,53 @@ pub fn parse_width_mm(input: &str) -> Result<f64, String> {
     Ok(value)
 }
 
+/// Maximales Ausschnitt-Maß pro Seite in Metern. Das Backend lehnt
+/// größere Ausschnitte mit HTTP 400 ab („map extent too large“); die
+/// Prüfung hier gibt sofort Feedback, ohne einen Request zu verbrennen.
+pub const MAX_SPAN_M: f64 = 5000.0;
+
+/// Parst die Ausschnitt-Eingabe (Kantenlänge in Metern, dezimales
+/// Komma möglich) und validiert sie gegen das Backend-Limit.
+pub fn parse_span_m(input: &str) -> Result<f64, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Bitte eine Ausschnitt-Größe in Metern eingeben.".to_string());
+    }
+    let normalized = trimmed.replace(',', ".");
+    let value: f64 = normalized
+        .parse()
+        .map_err(|_| format!("„{trimmed}“ ist keine gültige Zahl. Bitte z. B. 2000 eingeben."))?;
+    if !value.is_finite() || value <= 0.0 {
+        return Err(format!(
+            "Ausschnitt {trimmed} m ist ungültig: bitte eine positive Zahl eingeben."
+        ));
+    }
+    if value > MAX_SPAN_M {
+        return Err(format!(
+            "Ausschnitt {trimmed} m ist zu groß: maximal {} m pro Seite.",
+            MAX_SPAN_M as i64
+        ));
+    }
+    Ok(value)
+}
+
+/// Baut den Karten-Ausschnitt um das Zentrum des gewählten Ortes.
+///
+/// Die rohe Nominatim-BBox des Suchergebnisses ist für den Laser viel
+/// zu groß (z. B. Berlin ~44×54 km); stattdessen wird ein quadratischer
+/// Ausschnitt mit Kantenlänge `span_m` um `lat`/`lon` gelegt
+/// (Shared-API `LatLonBbox::around_center`, Lon-Spanne cos-korrigiert).
+pub fn build_bbox_around(place: &GeocodeResult, span_m: f64) -> Result<BboxDto, String> {
+    let bbox = LatLonBbox::around_center(place.lat, place.lon, span_m)
+        .map_err(|e| geo_error_message(&e))?;
+    Ok(BboxDto {
+        south: bbox.south,
+        west: bbox.west,
+        north: bbox.north,
+        east: bbox.east,
+    })
+}
+
 /// Übersetzt einen [`GeoError`] in eine actionable deutsche Meldung.
 pub fn geo_error_message(error: &GeoError) -> String {
     match error {
@@ -161,6 +215,9 @@ pub fn geo_error_message(error: &GeoError) -> String {
             "Keine Layer ausgewählt: bitte mindestens einen Layer aktivieren.".to_string()
         }
         GeoError::ExportFailed(reason) => format!("Export fehlgeschlagen: {reason}"),
+        GeoError::InvalidSpanM(span) => {
+            format!("Ausschnitt-Größe {span} m ist ungültig: bitte eine positive Zahl eingeben.")
+        }
     }
 }
 
@@ -339,6 +396,7 @@ mod tests {
         assert!(geo_error_message(&GeoError::LatitudeOutOfRange(90.0)).contains("85,0511"));
         assert!(geo_error_message(&GeoError::InvalidBoundingBox).contains("ungültig"));
         assert!(geo_error_message(&GeoError::ExportFailed("xyz".to_string())).contains("xyz"));
+        assert!(geo_error_message(&GeoError::InvalidSpanM(0.0)).contains("Ausschnitt-Größe 0 m"));
     }
 
     #[test]
@@ -439,8 +497,70 @@ mod tests {
             display_name: "Berlin, Deutschland".to_string(),
             lat: 52.52,
             lon: 13.405,
-            bbox: sample_bbox(),
+            // Rohe Nominatim-BBox (viel zu groß für den Laser) — wird
+            // für den Karten-Ausschnitt nicht mehr verwendet.
+            bbox: BboxDto {
+                south: 52.3,
+                west: 13.1,
+                north: 52.7,
+                east: 13.8,
+            },
         }
+    }
+
+    #[test]
+    fn given_valid_input_when_parsing_span_then_returns_value() {
+        assert_eq!(parse_span_m("2000").expect("gueltig"), 2000.0);
+        assert_eq!(parse_span_m(" 2000,5 ").expect("Komma"), 2000.5);
+        assert_eq!(parse_span_m("5000").expect("Maximum"), 5000.0);
+    }
+
+    #[test]
+    fn given_invalid_input_when_parsing_span_then_actionable_error() {
+        assert!(parse_span_m("").is_err());
+        assert!(parse_span_m("abc").is_err());
+        assert!(parse_span_m("-5").is_err());
+        assert!(parse_span_m("0").is_err());
+        // Über dem Backend-Limit von 5000 m pro Seite.
+        let message = parse_span_m("6000").expect_err("zu groß");
+        assert!(message.contains("maximal 5000"));
+    }
+
+    #[test]
+    fn given_place_and_span_when_building_bbox_then_square_centered_on_place() {
+        let place = sample_place();
+
+        let bbox = build_bbox_around(&place, 2000.0).expect("gueltige BBox");
+
+        // Zentrum bleibt das Orts-Zentrum.
+        assert!(((bbox.south + bbox.north) / 2.0 - place.lat).abs() < 1e-9);
+        assert!(((bbox.west + bbox.east) / 2.0 - place.lon).abs() < 1e-9);
+        // Beide Kanten sind in Metern gleich lang (cos-korrigiert).
+        let lat_span_m = (bbox.north - bbox.south) * 111_320.0;
+        let lon_span_m = (bbox.east - bbox.west) * 111_320.0 * place.lat.to_radians().cos();
+        assert!((lat_span_m - 2000.0).abs() < 0.5);
+        assert!((lon_span_m - 2000.0).abs() < 0.5);
+        // Die abgeleitete BBox ist viel kleiner als die rohe Nominatim-BBox.
+        assert!(bbox.north - bbox.south < place.bbox.north - place.bbox.south);
+    }
+
+    #[test]
+    fn given_invalid_span_when_building_bbox_then_actionable_error() {
+        let place = sample_place();
+
+        let message = build_bbox_around(&place, 0.0).expect_err("Span 0");
+        assert!(message.contains("ungültig"));
+    }
+
+    #[test]
+    fn given_place_outside_mercator_when_building_bbox_then_latitude_error() {
+        let place = GeocodeResult {
+            lat: 90.0,
+            ..sample_place()
+        };
+
+        let message = build_bbox_around(&place, 2000.0).expect_err("Breitengrad");
+        assert!(message.contains("85,0511"));
     }
 
     #[test]
@@ -451,6 +571,7 @@ mod tests {
         let input = collect_export_input(
             Some(&place),
             "200",
+            "2000",
             &MapState::Ready(sample_response()),
             &enabled,
             true,
@@ -464,10 +585,31 @@ mod tests {
     }
 
     #[test]
+    fn given_place_when_collecting_export_input_then_bbox_derives_from_center_and_span() {
+        let place = sample_place();
+
+        let input = collect_export_input(
+            Some(&place),
+            "200",
+            "2000",
+            &MapState::Ready(sample_response()),
+            &default_enabled_layers(),
+            true,
+        )
+        .expect("Export-Eingaben");
+
+        // Nicht die rohe Nominatim-BBox, sondern ~2 km um das Zentrum.
+        assert_ne!(input.bbox, place.bbox);
+        let lat_span_m = (input.bbox.north - input.bbox.south) * 111_320.0;
+        assert!((lat_span_m - 2000.0).abs() < 0.5);
+    }
+
+    #[test]
     fn given_no_place_when_collecting_export_input_then_actionable_error() {
         let result = collect_export_input(
             None,
             "200",
+            "2000",
             &MapState::Idle,
             &default_enabled_layers(),
             true,
@@ -486,6 +628,7 @@ mod tests {
         let result = collect_export_input(
             Some(&place),
             "200",
+            "2000",
             &MapState::Loading,
             &default_enabled_layers(),
             true,
@@ -501,11 +644,48 @@ mod tests {
         let result = collect_export_input(
             Some(&place),
             "abc",
+            "2000",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
             true,
         );
 
         assert!(result.expect_err("Fehler").contains("keine gültige Zahl"));
+    }
+
+    #[test]
+    fn given_invalid_span_when_collecting_export_input_then_span_error() {
+        let place = sample_place();
+
+        let result = collect_export_input(
+            Some(&place),
+            "200",
+            "6000",
+            &MapState::Ready(sample_response()),
+            &default_enabled_layers(),
+            true,
+        );
+
+        assert!(result.expect_err("Fehler").contains("maximal 5000"));
+    }
+
+    #[test]
+    fn given_no_enabled_layers_when_collecting_export_input_then_layer_error() {
+        let place = sample_place();
+
+        let result = collect_export_input(
+            Some(&place),
+            "200",
+            "2000",
+            &MapState::Ready(sample_response()),
+            &HashSet::new(),
+            true,
+        );
+
+        assert!(
+            result
+                .expect_err("Fehler")
+                .contains("mindestens einen Layer")
+        );
     }
 }
