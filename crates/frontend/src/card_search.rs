@@ -1,4 +1,4 @@
-//! Karte „1 · Ort suchen“: Suchfeld, Ergebnisliste, Auswahl.
+//! Card "1 · Search place": search field, result list, selection.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -13,7 +13,7 @@ pub fn SearchCard(
     search_state: RwSignal<SearchState>,
     place: RwSignal<Option<GeocodeResult>>,
 ) -> impl IntoView {
-    // Sequenznummer, um veraltete Such-Antworten zu verwerfen.
+    // Sequence number used to discard stale search responses.
     let search_seq = RwSignal::new(0u64);
 
     view! {

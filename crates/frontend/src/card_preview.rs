@@ -1,4 +1,4 @@
-//! Karte „7 · Vorschau“: rendert das erzeugte SVG live (WYSIWYG zum Export).
+//! Card "7 · Preview": renders the generated SVG live (WYSIWYG to the export).
 
 use leptos::prelude::*;
 
@@ -10,8 +10,8 @@ pub fn PreviewCard(preview: Memo<PreviewState>, svg: Memo<String>) -> impl IntoV
         <section class="card preview-card">
             <h2>{"7 · Vorschau"}</h2>
             <div class="preview-frame">
-                // Das SVG wird als HTML eingebettet und per CSS auf die
-                // Containerbreite skaliert (width: 100%, height: auto).
+                // The SVG is embedded as HTML and scaled to the container
+                // width via CSS (width: 100%, height: auto).
                 <div class="preview-canvas" inner_html=move || svg.get()></div>
                 {move || match preview.get() {
                     PreviewState::Empty => {

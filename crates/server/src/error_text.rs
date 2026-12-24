@@ -1,11 +1,14 @@
 //! German, actionable error texts for user-visible messages.
 //!
 //! UI copy stays German on purpose (project rule: code and comments are
-//! English, user-visible strings are German). The mapping lives in one
+//! English, user-visible strings are German). The mappings live in one
 //! place so that handlers and the upstream adapter phrase errors
-//! consistently and never embed the English [`GeoError`] display text.
+//! consistently and never embed the English display text of the shared
+//! error types.
 
 use laser_city_shared::error::GeoError;
+use laser_city_shared::geocoding::GeocodingError;
+use laser_city_shared::osm_model::OsmParseError;
 
 /// Maps a [`GeoError`] to an actionable German message.
 ///
@@ -31,6 +34,24 @@ pub(crate) fn geo_error_message(error: &GeoError) -> String {
             format!("Ausschnitt-Größe {span} m ist ungültig: bitte eine positive Zahl eingeben.")
         }
     }
+}
+
+/// Maps a [`GeocodingError`] to an actionable German message.
+///
+/// The English parse detail is logged for diagnostics and deliberately not
+/// embedded in the user-visible text.
+pub(crate) fn geocoding_error_message(error: &GeocodingError) -> String {
+    tracing::warn!("nominatim response could not be parsed: {error}");
+    "Antwort der Ortssuche konnte nicht verarbeitet werden. Bitte erneut versuchen.".to_string()
+}
+
+/// Maps an [`OsmParseError`] to an actionable German message.
+///
+/// The English parse detail is logged for diagnostics and deliberately not
+/// embedded in the user-visible text.
+pub(crate) fn osm_error_message(error: &OsmParseError) -> String {
+    tracing::warn!("overpass response could not be parsed: {error}");
+    "Kartenantwort konnte nicht verarbeitet werden. Bitte erneut versuchen.".to_string()
 }
 
 #[cfg(test)]
@@ -94,5 +115,33 @@ mod tests {
 
         assert!(message.contains("89"));
         assert!(message.contains("85,0511"));
+    }
+
+    #[test]
+    fn given_geocoding_error_when_mapping_then_german_actionable_message() {
+        let error = GeocodingError("expected value at line 1 column 1".to_string());
+
+        let message = geocoding_error_message(&error);
+
+        assert!(message.contains("Ortssuche"));
+        assert!(message.contains("erneut versuchen"));
+        assert!(
+            !message.contains("could not parse") && !message.contains("expected value"),
+            "english error text must not leak into the UI message: {message}"
+        );
+    }
+
+    #[test]
+    fn given_osm_parse_error_when_mapping_then_german_actionable_message() {
+        let error = OsmParseError("expected value at line 1 column 1".to_string());
+
+        let message = osm_error_message(&error);
+
+        assert!(message.contains("Kartenantwort"));
+        assert!(message.contains("erneut versuchen"));
+        assert!(
+            !message.contains("could not parse") && !message.contains("expected value"),
+            "english error text must not leak into the UI message: {message}"
+        );
     }
 }

@@ -1,12 +1,12 @@
-//! DTOs für die HTTP-API des Backends (Vertrag: siehe Projektauftrag).
+//! DTOs for the backend HTTP API (contract: see the project brief).
 //!
-//! Reine Serde-Typen ohne Framework-Abhängigkeiten, damit sie auf jedem
-//! Target kompilieren und nativ testbar sind.
+//! Pure Serde types without framework dependencies, so they compile on
+//! every target and are natively testable.
 
 use laser_city_shared::layer::Layer;
 use serde::{Deserialize, Serialize};
 
-/// Bounding Box in Grad, wie sie die API liefert und erwartet.
+/// Bounding box in degrees, as delivered and expected by the API.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BboxDto {
     pub south: f64,
@@ -15,7 +15,7 @@ pub struct BboxDto {
     pub east: f64,
 }
 
-/// Ein Eintrag der Ortssuche (`GET /api/geocode`).
+/// One entry of the place search (`GET /api/geocode`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GeocodeResult {
     pub display_name: String,
@@ -24,41 +24,41 @@ pub struct GeocodeResult {
     pub bbox: BboxDto,
 }
 
-/// Anfragekörper für `POST /api/map`.
+/// Request body for `POST /api/map`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MapRequest {
     pub bbox: BboxDto,
     pub layers: Vec<Layer>,
 }
 
-/// Eine Koordinate in Grad, wie sie `POST /api/map` in den Ways liefert.
+/// One coordinate in degrees, as delivered in the ways of `POST /api/map`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LatLonDto {
     pub lat: f64,
     pub lon: f64,
 }
 
-/// Ein Way mit inline Geometrie aus `POST /api/map`.
+/// One way with inline geometry from `POST /api/map`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WayDto {
     pub id: u64,
     pub geometry: Vec<LatLonDto>,
 }
 
-/// Die Ways eines Layers aus `POST /api/map`.
+/// The ways of one layer from `POST /api/map`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayerDataDto {
     pub layer: Layer,
     pub ways: Vec<WayDto>,
 }
 
-/// Antwortkörper von `POST /api/map`.
+/// Response body of `POST /api/map`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapResponse {
     pub layers: Vec<LayerDataDto>,
 }
 
-/// Fehlerkörper der API bei 400/429/502.
+/// Error body of the API for 400/429/502.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ErrorBody {
     pub error: String,
@@ -72,7 +72,7 @@ mod tests {
     fn given_geocode_json_when_deserializing_then_fields_match_contract() {
         let json = r#"[{"display_name":"Berlin, Deutschland","lat":52.52,"lon":13.405,"bbox":{"south":52.4,"west":13.1,"north":52.6,"east":13.7}}]"#;
 
-        let results: Vec<GeocodeResult> = serde_json::from_str(json).expect("gueltiges JSON");
+        let results: Vec<GeocodeResult> = serde_json::from_str(json).expect("valid json");
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].display_name, "Berlin, Deutschland");
@@ -92,7 +92,7 @@ mod tests {
             layers: vec![Layer::Roads, Layer::Water],
         };
 
-        let json = serde_json::to_string(&request).expect("serialisierbar");
+        let json = serde_json::to_string(&request).expect("serializable");
 
         assert!(json.contains("\"layers\":[\"roads\",\"water\"]"));
         assert!(json.contains("\"south\":52.4"));
@@ -102,7 +102,7 @@ mod tests {
     fn given_map_response_json_when_deserializing_then_ways_with_geometry_parse() {
         let json = r#"{"layers":[{"layer":"roads","ways":[{"id":42,"geometry":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41}]}]}]}"#;
 
-        let response: MapResponse = serde_json::from_str(json).expect("gueltiges JSON");
+        let response: MapResponse = serde_json::from_str(json).expect("valid json");
 
         assert_eq!(response.layers.len(), 1);
         assert_eq!(response.layers[0].layer, Layer::Roads);
@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn given_error_body_json_when_deserializing_then_message_is_read() {
         let body: ErrorBody =
-            serde_json::from_str(r#"{"error":"Zu viele Anfragen"}"#).expect("gueltiges JSON");
+            serde_json::from_str(r#"{"error":"Zu viele Anfragen"}"#).expect("valid json");
 
         assert_eq!(body.error, "Zu viele Anfragen");
     }

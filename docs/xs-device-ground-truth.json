@@ -1,0 +1,294 @@
+{
+  "id": "MLM-1",
+  "deviceCode": "MLM",
+  "extId": "M1",
+  "extName": "M1",
+  "power": [
+    10
+  ],
+  "processing": {
+    "783606c3-000e-41d0-afdc-4538135e348b": {
+      "id": "783606c3-000e-41d0-afdc-4538135e348b",
+      "activeMode": "LASER_PLANE",
+      "modes": {
+        "LASER_PLANE": {
+          "ignoredDisplayIds": [],
+          "data": {
+            "diameter": null,
+            "fillPlanning": "separate",
+            "isProcessByLayer": false,
+            "material": 1,
+            "pathPlanning": "auto",
+            "perimeter": null,
+            "scanDirection": "topToBottom",
+            "thickness": 3,
+            "glbModel": null,
+            "purifierV3Gear": 0,
+            "backpackPurifierGear": 100,
+            "ap2miniPurifierGear": 0,
+            "fanGear": 0,
+            "purifierGear": 0,
+            "xcsUsed": [
+              "glbModel",
+              "purifierV3Gear",
+              "backpackPurifierGear",
+              "ap2miniPurifierGear",
+              "axis_y_transmission_ratio_roll_material"
+            ],
+            "precautionCodes": [
+              "FLAMMABLE",
+              "TURN_ON_AIR_PUMP",
+              "ODOR_PROTECTION"
+            ]
+          },
+          "profileRefs": [
+            "profile_03c90257",
+            "profile_0358a31d",
+            "profile_35bd153f",
+            "profile_092fa9b6",
+            "profile_2604357b"
+          ],
+          "patches": {
+            "patch:mDoD19bKzF2g": {
+              "id": "patch:mDoD19bKzF2g",
+              "profileId": "profile_03c90257",
+              "source": "material",
+              "material": {
+                "materialType": "official",
+                "materialId": 1,
+                "paramSource": "official",
+                "paramSchemeId": 1745586,
+                "planType": "official"
+              },
+              "overrides": {
+                "power": 60,
+                "speed": 60,
+                "repeat": 1,
+                "defocus": false,
+                "defocus_distance": 3,
+                "enableKerf": false,
+                "kerfDistance": 0
+              }
+            },
+            "patch:ccqzLxPgs4Ta": {
+              "id": "patch:ccqzLxPgs4Ta",
+              "profileId": "profile_0358a31d",
+              "source": "material",
+              "material": {
+                "materialType": "official",
+                "materialId": 1,
+                "paramSource": "official",
+                "paramSchemeId": 1745584,
+                "planType": "official"
+              },
+              "overrides": {
+                "power": 100,
+                "speed": 6,
+                "repeat": 1,
+                "cuttingDrop": false,
+                "sinkingMethod": "one",
+                "firstCuttingDropValue": 1,
+                "descentIntervalDescent": 1,
+                "descentPerStep": 1,
+                "enableBreakPoint": false,
+                "breakPointGenMode": "auto",
+                "breakPointSize": 0.5,
+                "breakPointMode": "count",
+                "breakPointCount": 2,
+                "breakPointDistance": 100,
+                "breakPointPower": 0,
+                "enableKerf": false,
+                "kerfDistance": 0,
+                "enableOverCut": false,
+                "overCutDistance": 0.5
+              }
+            },
+            "patch:HPuX9s6Lojik": {
+              "id": "patch:HPuX9s6Lojik",
+              "profileId": "profile_35bd153f",
+              "source": "material",
+              "material": {
+                "materialType": "official",
+                "materialId": 1,
+                "paramSource": "official",
+                "paramSchemeId": 1745675,
+                "planType": "official"
+              },
+              "overrides": {
+                "scanAngle": 0,
+                "angleType": 2,
+                "crossAngle": false,
+                "power": 50,
+                "speed": 200,
+                "repeat": 1,
+                "density": 100,
+                "bitmapScanMode": "zMode",
+                "defocus": false,
+                "defocus_distance": 3,
+                "enableKerf": false,
+                "kerfDistance": 0,
+                "ramp": false,
+                "ramp_length": 0.5,
+                "ramp_min_power": 1,
+                "ramp_outer_edge": false,
+                "fill_type": "regular",
+                "offset_fill_direction": "IN_TO_OUT"
+              }
+            },
+            "patch:umH5i5McSWyk": {
+              "id": "patch:umH5i5McSWyk",
+              "profileId": "profile_092fa9b6",
+              "source": "material",
+              "material": {
+                "materialType": "official",
+                "materialId": 1,
+                "paramSource": "official",
+                "paramSchemeId": 1745584,
+                "planType": "official"
+              },
+              "overrides": {
+                "power": 100,
+                "speed": 6,
+                "repeat": 1,
+                "cuttingDrop": false,
+                "sinkingMethod": "one",
+                "firstCuttingDropValue": 1,
+                "descentIntervalDescent": 1,
+                "descentPerStep": 1,
+                "enableBreakPoint": false,
+                "breakPointGenMode": "auto",
+                "breakPointSize": 0.5,
+                "breakPointMode": "count",
+                "breakPointCount": 2,
+                "breakPointDistance": 100,
+                "breakPointPower": 0,
+                "enableKerf": false,
+                "kerfDistance": 0,
+                "enableOverCut": false,
+                "overCutDistance": 0.5
+              }
+            },
+            "patch:43Mau77swCZD": {
+              "id": "patch:43Mau77swCZD",
+              "profileId": "profile_2604357b",
+              "source": "material",
+              "material": {
+                "materialType": "official",
+                "materialId": 1,
+                "paramSource": "official",
+                "paramSchemeId": 1745586,
+                "planType": "official"
+              },
+              "overrides": {
+                "power": 60,
+                "speed": 60,
+                "repeat": 1,
+                "defocus": false,
+                "defocus_distance": 3,
+                "enableKerf": false,
+                "kerfDistance": 0
+              }
+            }
+          },
+          "bindings": [
+            {
+              "bindingId": "binding_71b7bf1b",
+              "baseProfileId": "profile_03c90257",
+              "patchIds": [
+                "patch:mDoD19bKzF2g"
+              ],
+              "displayIds": [
+                "44d1e19c-9b08-456f-90b0-e6e9faa1fa31",
+                "b2455210-4b15-431c-a18a-90198856ed4d"
+              ],
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            },
+            {
+              "bindingId": "binding_1554205d",
+              "baseProfileId": "profile_0358a31d",
+              "patchIds": [
+                "patch:ccqzLxPgs4Ta"
+              ],
+              "displayIds": [
+                "c05d9ab0-6056-436a-8de4-c56f1433c1de"
+              ],
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            },
+            {
+              "bindingId": "binding_4d5a2b52",
+              "baseProfileId": "profile_35bd153f",
+              "patchIds": [
+                "patch:HPuX9s6Lojik"
+              ],
+              "displayIds": [],
+              "shadowOf": "binding_71b7bf1b",
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            },
+            {
+              "bindingId": "binding_590fa7c0",
+              "baseProfileId": "profile_092fa9b6",
+              "patchIds": [
+                "patch:umH5i5McSWyk"
+              ],
+              "displayIds": [],
+              "shadowOf": "binding_71b7bf1b",
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            },
+            {
+              "bindingId": "binding_13d79afa",
+              "baseProfileId": "profile_35bd153f",
+              "patchIds": [
+                "patch:HPuX9s6Lojik"
+              ],
+              "displayIds": [],
+              "shadowOf": "binding_1554205d",
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            },
+            {
+              "bindingId": "binding_456485e7",
+              "baseProfileId": "profile_2604357b",
+              "patchIds": [
+                "patch:43Mau77swCZD"
+              ],
+              "displayIds": [],
+              "shadowOf": "binding_1554205d",
+              "canvasId": "783606c3-000e-41d0-afdc-4538135e348b",
+              "mode": "LASER_PLANE"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "customProjectData": {
+    "materialNameMap": {
+      "783606c3-000e-41d0-afdc-4538135e348b": {
+        "id": 1,
+        "name": {
+          "cs": "3mm topolová překližka",
+          "de": "3mm Lindensperrholz",
+          "en": "1/8\"(3mm) Basswood Plywood",
+          "es": "Contrachapado de álamo de 3 mm",
+          "fr": "Contreplaqué de tilleul de 3 mm d’épaisseur",
+          "id": "Plywood basswood 1/8\" (3 mm)",
+          "it": "Plywood di pioppo da 3 mm",
+          "ja": "3mmポプラ合板",
+          "ko": "3mm 포플러 합판",
+          "pl": "Płyta sklejka topolowa 3mm",
+          "ru": "Фанера из тополя 3 мм",
+          "sl": "3mm topolova vezana plošča",
+          "uk": "3 мм тополева фанера",
+          "vi": "Ván ép gỗ basswood 1/8\" (3 mm)",
+          "zh": "3mm椴木胶合板",
+          "zh-hant": "3mm椴木膠合板"
+        },
+        "thickness": 3
+      }
+    }
+  }
+}

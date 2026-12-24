@@ -435,7 +435,8 @@ pub fn assemble_layers(
     }
     if layers.is_empty() {
         return Err(
-            "Keine Daten zum Exportieren: die gewählten Layer enthalten für diesen Ausschnitt keine Wege."
+            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. \
+             Bitte anderen Ausschnitt oder andere Layer wählen."
                 .to_string(),
         );
     }
@@ -1064,6 +1065,10 @@ mod tests {
 
         let message = result.expect_err("nothing renderable must be an error");
         assert!(message.contains("Keine Daten"));
+        assert!(
+            !message.contains("Exportieren"),
+            "preview wording must not talk about exporting: {message}"
+        );
     }
 
     #[test]

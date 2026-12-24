@@ -164,7 +164,11 @@ mod tests {
             Ok(_) => panic!("expected an error"),
         };
 
-        assert!(message.contains("Keine Daten zum Exportieren"));
+        assert!(message.contains("Keine Daten"));
+        assert!(
+            !message.contains("Exportieren"),
+            "wording must stay neutral because preview and export share it: {message}"
+        );
     }
 
     #[test]

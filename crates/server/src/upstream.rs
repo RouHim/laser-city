@@ -83,11 +83,8 @@ impl Upstream for UreqUpstream {
                     "Antwort der Ortssuche konnte nicht gelesen werden ({error}). Bitte erneut versuchen."
                 ))
             })?;
-        laser_city_shared::geocoding::parse_nominatim_response(&body).map_err(|error| {
-            UpstreamError(format!(
-                "Antwort der Ortssuche konnte nicht verarbeitet werden ({error}). Bitte erneut versuchen."
-            ))
-        })
+        laser_city_shared::geocoding::parse_nominatim_response(&body)
+            .map_err(|error| UpstreamError(crate::error_text::geocoding_error_message(&error)))
     }
 
     fn fetch_layer(&self, bbox: &LatLonBbox, layer: Layer) -> Result<Vec<WayData>, UpstreamError> {
@@ -118,11 +115,8 @@ impl Upstream for UreqUpstream {
                     "Kartenantwort konnte nicht gelesen werden ({error}). Bitte erneut versuchen."
                 ))
             })?;
-        let parsed = laser_city_shared::osm_model::OverpassResponse::parse(&body).map_err(|error| {
-            UpstreamError(format!(
-                "Kartenantwort konnte nicht verarbeitet werden ({error}). Bitte erneut versuchen."
-            ))
-        })?;
+        let parsed = laser_city_shared::osm_model::OverpassResponse::parse(&body)
+            .map_err(|error| UpstreamError(crate::error_text::osm_error_message(&error)))?;
         Ok(parsed
             .ways()
             .map(|way| WayData {
@@ -189,6 +183,80 @@ mod tests {
         assert!(
             !message.contains("no layers selected"),
             "the English GeoError display must not leak into the UI text: {message}"
+        );
+    }
+
+    /// Starts a one-shot HTTP server that answers a single request with an
+    /// invalid JSON body, so the upstream parse error paths can be tested
+    /// without a real Nominatim/Overpass.
+    fn serve_invalid_json_once() -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let addr = listener.local_addr().expect("test server addr");
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_millis(300)))
+                .expect("read timeout");
+            let mut buf = [0u8; 8192];
+            loop {
+                match stream.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(_) => continue,
+                    // Read timeout: the request is fully sent, answer now.
+                    Err(_) => break,
+                }
+            }
+            let body = "%%%";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        });
+        (format!("http://{addr}"), handle)
+    }
+
+    #[test]
+    fn given_invalid_json_when_geocoding_then_german_actionable_error() {
+        let (url, server) = serve_invalid_json_once();
+        let upstream = UreqUpstream::new(&url, "http://127.0.0.1:9", "laser-city-test");
+
+        let error = upstream
+            .geocode("Berlin")
+            .expect_err("invalid JSON must not parse");
+
+        server.join().expect("test server thread");
+        let message = error.to_string();
+        assert!(
+            message.contains("Ortssuche"),
+            "expected the German mapping, got: {message}"
+        );
+        assert!(
+            !message.contains("could not parse") && !message.contains("expected value"),
+            "english error text must not leak into the UI message: {message}"
+        );
+    }
+
+    #[test]
+    fn given_invalid_json_when_fetching_layer_then_german_actionable_error() {
+        let (url, server) = serve_invalid_json_once();
+        let upstream = UreqUpstream::new("http://127.0.0.1:9", &url, "laser-city-test");
+        let bbox = LatLonBbox::new(52.52, 13.404, 52.521, 13.405).expect("valid bbox");
+
+        let error = upstream
+            .fetch_layer(&bbox, Layer::Roads)
+            .expect_err("invalid JSON must not parse");
+
+        server.join().expect("test server thread");
+        let message = error.to_string();
+        assert!(
+            message.contains("Kartenantwort"),
+            "expected the German mapping, got: {message}"
+        );
+        assert!(
+            !message.contains("could not parse") && !message.contains("expected value"),
+            "english error text must not leak into the UI message: {message}"
         );
     }
 }

@@ -1,8 +1,8 @@
-//! HTTP-Client für die Backend-API (gloo-net, nur wasm32 lauffähig).
+//! HTTP client for the backend API (gloo-net, wasm32 only).
 //!
-//! Bewusst schlank: gloo-net statt rohem `web-sys/fetch`, weil die
-//! Request-Builder-API mit Serde-JSON deutlich weniger Boilerplate braucht
-//! (kein `JsFuture`-/Promise-Handling) und zum Leptos-Wasm-Ökosystem passt.
+//! Deliberately slim: gloo-net instead of raw `web-sys/fetch`, because the
+//! request builder API with Serde JSON needs much less boilerplate
+//! (no `JsFuture`/promise handling) and fits the Leptos wasm ecosystem.
 
 use gloo_net::http::{Request, Response};
 use laser_city_shared::layer::Layer;
@@ -10,38 +10,42 @@ use serde::de::DeserializeOwned;
 
 use crate::dto::{BboxDto, ErrorBody, GeocodeResult, MapRequest, MapResponse};
 
-/// `GET /api/geocode?q=…` — Ortssuche über den Backend-Proxy.
+/// `GET /api/geocode?q=…` — place search via the backend proxy.
 pub async fn geocode(query: &str) -> Result<Vec<GeocodeResult>, String> {
     let response = Request::get("/api/geocode")
         .query([("q", query)])
         .send()
         .await
-        .map_err(|error| format!("Ortssuche nicht erreichbar: {error}. Läuft der Server?"))?;
+        .map_err(|error| {
+            leptos::logging::error!("geocode request failed: {error}");
+            "Ortssuche nicht erreichbar. Läuft der Server?".to_string()
+        })?;
     decode(response).await
 }
 
-/// `POST /api/map` — Kartendaten für Bounding Box und Layer.
+/// `POST /api/map` — map data for bounding box and layers.
 pub async fn fetch_map(bbox: BboxDto, layers: Vec<Layer>) -> Result<MapResponse, String> {
     let body = MapRequest { bbox, layers };
-    let request = Request::post("/api/map")
-        .json(&body)
-        .map_err(|error| format!("Anfrage konnte nicht erstellt werden: {error}"))?;
-    let response = request
-        .send()
-        .await
-        .map_err(|error| format!("Kartendaten nicht erreichbar: {error}. Läuft der Server?"))?;
+    let request = Request::post("/api/map").json(&body).map_err(|error| {
+        leptos::logging::error!("map request build failed: {error}");
+        "Anfrage konnte nicht erstellt werden. Bitte erneut versuchen.".to_string()
+    })?;
+    let response = request.send().await.map_err(|error| {
+        leptos::logging::error!("map request failed: {error}");
+        "Kartendaten nicht erreichbar. Läuft der Server?".to_string()
+    })?;
     decode(response).await
 }
 
-/// Dekodiert eine Antwort: bei Erfolg den Zieltyp, bei Fehler die
-/// `{"error": …}`-Meldung des Servers (mit HTTP-Status als Kontext).
+/// Decodes a response: the target type on success, the server's
+/// `{"error": …}` message on failure (with the HTTP status as context).
 async fn decode<T: DeserializeOwned>(response: Response) -> Result<T, String> {
     let status = response.status();
     if response.ok() {
-        return response
-            .json::<T>()
-            .await
-            .map_err(|error| format!("Antwort des Servers konnte nicht gelesen werden: {error}"));
+        return response.json::<T>().await.map_err(|error| {
+            leptos::logging::error!("response decode failed: {error}");
+            "Antwort des Servers konnte nicht gelesen werden. Bitte erneut versuchen.".to_string()
+        });
     }
     let detail = response
         .json::<ErrorBody>()

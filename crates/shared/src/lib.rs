@@ -1,10 +1,9 @@
-//! Geteilte Fachlogik von laser-city: OSM-Datenmodell, Geo-Mathe und
-//! Export-Generierung (SVG, XCS).
+//! Shared domain logic of laser-city: OSM data model, geo math and
+//! export generation (SVG, XCS).
 //!
-//! Diese Crate enthaelt keine I/O und keine Framework-Abhaengigkeiten und
-//! kompiliert sowohl auf nativen Targets (Server) als auch auf wasm32
-//! (Frontend). Die gesamte Fachlogik ist hier als reine Funktionen
-//! testbar (TDD).
+//! This crate contains no I/O and no framework dependencies and compiles
+//! both on native targets (server) and on wasm32 (frontend). All domain
+//! logic here is testable as pure functions (TDD).
 
 pub mod bbox;
 pub mod clip;

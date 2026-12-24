@@ -1,6 +1,6 @@
-//! Konfiguration aus Umgebungsvariablen (Defaults für lokalen Betrieb).
+//! Configuration from environment variables (defaults for local operation).
 
-/// Laufzeit-Konfiguration des Servers.
+/// Runtime configuration of the server.
 pub struct Config {
     pub bind_addr: String,
     pub nominatim_url: String,
@@ -9,7 +9,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Liest die Konfiguration aus der Umgebung:
+    /// Reads the configuration from the environment:
     /// LASER_CITY_BIND, LASER_CITY_NOMINATIM_URL, LASER_CITY_OVERPASS_URL,
     /// LASER_CITY_USER_AGENT.
     pub fn from_env() -> Self {

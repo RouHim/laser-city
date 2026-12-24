@@ -335,8 +335,7 @@ fn device_json(
                         "data": {
                             // Material binding propagates from the generated
                             // .xcs document; Studio reads material/thickness
-                            // here (ground truth: probe/probe-xs-extracted/
-                            // devices/device-MLM-1.json).
+                            // here (ground truth: docs/xs-device-ground-truth.json).
                             "material": plane["material"].clone(),
                             "thickness": plane["thickness"].clone(),
                             "perimeter": plane["perimeter"].clone(),
@@ -1114,7 +1113,7 @@ mod tests {
         let canvas_id = active_canvas_id(&entries);
         let device = device_json(&entries);
 
-        // Ground truth (probe/probe-xs-extracted/devices/device-MLM-1.json):
+        // Ground truth (docs/xs-device-ground-truth.json):
         // Studio writes the materialNameMap into the device-level
         // customProjectData, not into project.json.
         let entry = &device["customProjectData"]["materialNameMap"][canvas_id.as_str()];

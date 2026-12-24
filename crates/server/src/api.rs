@@ -1,20 +1,20 @@
-//! API-DTOs gemäß API-Vertrag v1 (siehe Projektnotizen api-contract.md).
+//! API DTOs per API contract v1 (see project notes api-contract.md).
 
 use laser_city_shared::bbox::LatLonBbox;
 use laser_city_shared::layer::Layer;
 use laser_city_shared::osm_model::LatLon;
 use serde::{Deserialize, Serialize};
 
-/// Request-Body für POST /api/map.
-/// Hinweis: Die bbox wird bei der Deserialisierung nicht validiert —
-/// der Handler validiert sie erneut ueber LatLonBbox::new.
+/// Request body for POST /api/map.
+/// Note: the bbox is not validated during deserialization —
+/// the handler validates it again via LatLonBbox::new.
 #[derive(Debug, Deserialize)]
 pub struct MapRequest {
     pub bbox: LatLonBbox,
     pub layers: Vec<Layer>,
 }
 
-/// Response-Body für POST /api/map.
+/// Response body for POST /api/map.
 #[derive(Debug, Serialize)]
 pub struct MapResponse {
     pub layers: Vec<LayerWays>,
@@ -32,7 +32,7 @@ pub struct WayDto {
     pub geometry: Vec<LatLon>,
 }
 
-/// Fehler-Body gemäß Vertrag: {"error": "..."}.
+/// Error body per contract: {"error": "..."}.
 #[derive(Debug, Serialize)]
 pub struct ErrorBody {
     pub error: String,
