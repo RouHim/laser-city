@@ -15,4 +15,5 @@ pub mod mercator;
 pub mod mm_canvas;
 pub mod osm_model;
 pub mod overpass_query;
+pub mod path_data;
 pub mod svg_generator;

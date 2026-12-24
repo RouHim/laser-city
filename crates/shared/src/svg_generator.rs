@@ -4,6 +4,7 @@
 use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LayerStyle};
 use crate::mercator::ProjectedPoint;
 use crate::mm_canvas::MmCanvas;
+use crate::path_data::{fmt_mm, path_data};
 
 /// Paths of one layer, already projected into Web Mercator meters.
 pub struct LayerPaths {
@@ -64,35 +65,6 @@ pub fn generate_svg(canvas: &MmCanvas, layers: &[LayerPaths], options: &SvgOptio
     svg
 }
 
-/// Builds the SVG path data (`M x y L x y …`) for one projected path.
-fn path_data(canvas: &MmCanvas, path: &[ProjectedPoint]) -> String {
-    let mut data = String::new();
-    for (index, point) in path.iter().enumerate() {
-        let mm = canvas.project(*point);
-        if index == 0 {
-            data.push_str("M ");
-        } else {
-            data.push_str(" L ");
-        }
-        data.push_str(&fmt_mm(mm.x));
-        data.push(' ');
-        data.push_str(&fmt_mm(mm.y));
-    }
-    data
-}
-
-/// Formats a millimeter value with micron precision (3 decimals),
-/// trimming trailing zeros. `-0` is normalized to `0`.
-fn fmt_mm(value: f64) -> String {
-    let formatted = format!("{value:.3}");
-    let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
-    if trimmed == "-0" {
-        "0".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,16 +81,6 @@ mod tests {
             max_y: 512.0,
         };
         MmCanvas::new(extent, 128.0).expect("valid canvas")
-    }
-
-    #[test]
-    fn given_number_when_formatting_mm_then_rounds_to_microns_and_trims_zeros() {
-        assert_eq!(fmt_mm(128.0), "128");
-        assert_eq!(fmt_mm(0.3), "0.3");
-        assert_eq!(fmt_mm(1.23456), "1.235");
-        assert_eq!(fmt_mm(0.0), "0");
-        assert_eq!(fmt_mm(-0.0), "0");
-        assert_eq!(fmt_mm(1000.0), "1000");
     }
 
     #[test]
