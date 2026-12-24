@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/RouHim/laser-city/actions/workflows/ci.yml"><img src="https://github.com/RouHim/laser-city/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
   Turn OpenStreetMap data into laser-cut city maps for your xTool laser: search a place, pick an excerpt, export a ready-to-import file.
 </p>
 
@@ -50,6 +54,17 @@ cargo run --release -p laser-city-server
 
 Then open http://127.0.0.1:8787 in your browser. All static files are embedded into the server binary, and the app runs fully locally. Search and map data come from the public Nominatim and Overpass services, so an internet connection is required.
 
+### Run with Docker
+
+```sh
+docker compose up --build
+```
+
+Then open http://127.0.0.1:8787. The Containerfile builds a static musl binary
+(mimalloc allocator) and packages it in a `scratch` image, so the running
+container is only the server binary. Outbound TLS uses bundled root
+certificates; no volumes or secrets are needed.
+
 ## Configuration
 
 The server reads its configuration from environment variables:
@@ -75,3 +90,4 @@ Set `LASER_CITY_OVERPASS_URL` to another Overpass instance when the default one 
 
 - Map data (c) OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
 - xTool Studio download: https://www.xtool.com/pages/software
+- Third-party licenses: `THIRD_PARTY_NOTICES.md`
