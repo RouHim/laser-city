@@ -1,7 +1,7 @@
 //! HTTP handlers per API contract v1.
 //!
-//! Order per request: validation → cache → rate limit → upstream.
-//! Cache hits consume no upstream quota.
+//! Order per request: validation → cache → map upstream lock → second cache
+//! check → rate limit → upstream. Cache hits consume no upstream quota.
 
 use crate::api::{ErrorBody, LayerWays, MapRequest, MapResponse, WayDto};
 use crate::cache::TtlCache;

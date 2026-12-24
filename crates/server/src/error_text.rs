@@ -36,6 +36,11 @@ pub(crate) fn geo_error_message(error: &GeoError) -> String {
         GeoError::NoLayersSelected => {
             "Keine Layer ausgewählt: bitte mindestens einen Layer aktivieren.".to_string()
         }
+        GeoError::FrameExceedsCanvas => concat!(
+            "Der Rahmen ist für diesen Ausschnitt zu breit. ",
+            "Bitte Ausgabebreite vergrößern oder Rahmenbreite verringern."
+        )
+        .to_string(),
         GeoError::ExportFailed(reason) => format!("Export fehlgeschlagen: {reason}"),
         GeoError::InvalidSpanM(span) => {
             format!("Ausschnitt-Größe {span} m ist ungültig: bitte eine positive Zahl eingeben.")
@@ -85,6 +90,7 @@ mod tests {
                 "zwischen 0.8 und 2",
             ),
             (GeoError::NoLayersSelected, "Keine Layer"),
+            (GeoError::FrameExceedsCanvas, "Rahmen"),
             (GeoError::ExportFailed("xyz".to_string()), "Export"),
             (GeoError::InvalidSpanM(0.0), "Ausschnitt"),
         ];
@@ -110,6 +116,7 @@ mod tests {
                 maximum: 2.0,
             },
             GeoError::NoLayersSelected,
+            GeoError::FrameExceedsCanvas,
             GeoError::InvalidSpanM(0.0),
             GeoError::GeometryBudgetExceeded("test"),
         ];
@@ -133,6 +140,18 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn given_frame_exceeding_canvas_when_mapping_then_german_recovery_message() {
+        let input = laser_city_shared::cutout_geometry::CutoutInput::new(5.0, 5.0);
+        let error = laser_city_shared::cutout_geometry::build_cutout(&input)
+            .expect_err("frame must exceed canvas");
+
+        assert_eq!(
+            geo_error_message(&error),
+            "Der Rahmen ist für diesen Ausschnitt zu breit. Bitte Ausgabebreite vergrößern oder Rahmenbreite verringern."
+        );
     }
 
     #[test]

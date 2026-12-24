@@ -9,7 +9,8 @@ use clipper2_rust::engine::ClipType;
 use clipper2_rust::engine_public::{Clipper64, PolyTree64};
 use clipper2_rust::offset::{EndType, JoinType};
 use clipper2_rust::{inflate_paths_64, poly_tree_to_faces64};
-use std::collections::{HashMap, HashSet};
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::GeoError;
 use crate::mm_canvas::MmPoint;
@@ -357,6 +358,37 @@ impl Connection {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Candidate {
+    from: usize,
+    to: usize,
+    connection: Connection,
+}
+
+impl PartialEq for Candidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Candidate {}
+
+impl PartialOrd for Candidate {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Candidate {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.connection
+            .distance
+            .total_cmp(&other.connection.distance)
+            .then_with(|| self.from.cmp(&other.from))
+            .then_with(|| self.to.cmp(&other.to))
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Bounds {
     min_x: f64,
@@ -512,6 +544,8 @@ fn candidate_pairs(bounds: &[Bounds]) -> Result<Vec<(usize, usize)>, GeoError> {
     Ok(pairs)
 }
 
+type ConnectedComponents = (Vec<CutoutPolygon>, usize, Vec<Vec<MmPoint>>);
+
 /// Adds a spanning set of short connections reachable from the frame and
 /// omits components that remain disconnected from it.
 fn connect_components(
@@ -519,7 +553,7 @@ fn connect_components(
     anchor_index: usize,
     web_width_mm: f64,
     outer: &CutoutPolygon,
-) -> Result<(Vec<CutoutPolygon>, usize, usize), GeoError> {
+) -> Result<ConnectedComponents, GeoError> {
     let count = components.len();
     if count == 0 || anchor_index >= count {
         return Err(GeoError::ExportFailed(
@@ -540,22 +574,32 @@ fn connect_components(
             adjacency[second].push((first, connection.reversed()));
         }
     }
-    for neighbors in &mut adjacency {
-        neighbors.sort_by_key(|(index, _)| *index);
+    let mut reachable = vec![false; count];
+    let mut candidates = BinaryHeap::new();
+    reachable[anchor_index] = true;
+    for &(second, connection) in &adjacency[anchor_index] {
+        candidates.push(Reverse(Candidate {
+            from: anchor_index,
+            to: second,
+            connection,
+        }));
     }
 
-    let mut reachable = vec![false; count];
-    let mut pending = vec![anchor_index];
-    reachable[anchor_index] = true;
     let mut bridge_paths = Vec::new();
-    while let Some(first) = pending.pop() {
-        for (second, connection) in &adjacency[first] {
-            if reachable[*second] {
-                continue;
+    while let Some(Reverse(candidate)) = candidates.pop() {
+        if reachable[candidate.to] {
+            continue;
+        }
+        reachable[candidate.to] = true;
+        bridge_paths.push(vec![candidate.connection.from, candidate.connection.to]);
+        for &(second, connection) in &adjacency[candidate.to] {
+            if !reachable[second] {
+                candidates.push(Reverse(Candidate {
+                    from: candidate.to,
+                    to: second,
+                    connection,
+                }));
             }
-            reachable[*second] = true;
-            bridge_paths.push(vec![connection.from, connection.to]);
-            pending.push(*second);
         }
     }
 
@@ -571,7 +615,7 @@ fn connect_components(
         retained_input.extend(intersection_polygons(&bridge, std::slice::from_ref(outer))?);
     }
     let retained = union_polygons(&retained_input)?;
-    Ok((retained, omitted_components, bridge_paths.len()))
+    Ok((retained, omitted_components, bridge_paths))
 }
 
 struct CityNameLayout {
@@ -717,9 +761,7 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
         warnings,
     } = layout_city_name(input)?;
     if frame_width_mm * 2.0 >= input.width_mm || frame_width_mm * 2.0 >= input.height_mm {
-        return Err(GeoError::ExportFailed(
-            "frame width leaves no interior canvas".to_string(),
-        ));
+        return Err(GeoError::FrameExceedsCanvas);
     }
 
     let outer = rectangle_polygon(0.0, 0.0, input.width_mm, input.height_mm);
@@ -752,7 +794,7 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
         .iter()
         .position(|polygon| touches_outer_canvas(polygon, input.width_mm, input.height_mm))
         .ok_or_else(|| GeoError::ExportFailed("cutout frame component is missing".to_string()))?;
-    let (retained, omitted_components, bridge_count) =
+    let (retained, omitted_components, bridge_paths) =
         connect_components(&components, anchor_index, input.web_width_mm, &outer)?;
     let waste = difference_polygons(std::slice::from_ref(&outer), &retained)?;
     let mut top_cut_paths = vec![outer.outer.clone()];
@@ -778,7 +820,7 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
         text_paths,
         warnings,
         omitted_components,
-        bridge_count,
+        bridge_count: bridge_paths.len(),
     })
 }
 
@@ -1053,12 +1095,45 @@ mod tests {
         let island = rectangle(9.0, 9.0, 11.0, 11.0);
         let components = vec![frame, annulus, island];
 
-        let (retained, omitted, bridge_count) =
+        let (retained, omitted, bridge_paths) =
             connect_components(&components, 0, 1.2, &outer).expect("hole-edge bridge");
 
         assert_eq!(retained.len(), 1);
         assert_eq!(omitted, 0);
-        assert_eq!(bridge_count, 2);
+        assert_eq!(bridge_paths.len(), 2);
+    }
+
+    #[test]
+    fn given_multiple_reachable_components_when_connecting_then_each_bridge_uses_nearest_reachable_edge()
+     {
+        let outer = rectangle(0.0, 0.0, 100.0, 100.0);
+        let mut frame = rectangle(0.0, 0.0, 100.0, 100.0);
+        frame.holes = vec![rectangle(3.0, 3.0, 97.0, 97.0).outer];
+        let first = rectangle(5.0, 50.0, 25.0, 55.0);
+        let second = rectangle(4.0, 60.0, 25.0, 65.0);
+        let third = rectangle(20.0, 56.0, 25.0, 57.0);
+        let components = vec![frame, first, second, third];
+
+        let (retained, omitted, bridge_paths) =
+            connect_components(&components, 0, 1.2, &outer).expect("nearest bridges");
+        let mut distances: Vec<f64> = bridge_paths
+            .iter()
+            .map(|path| {
+                assert_eq!(path.len(), 2);
+                (path[0].x - path[1].x).hypot(path[0].y - path[1].y)
+            })
+            .collect();
+        distances.sort_by(|first, second| first.total_cmp(second));
+
+        assert_eq!(retained.len(), 1);
+        assert_eq!(omitted, 0);
+        assert_eq!(distances.len(), 3);
+        for (actual, expected) in distances.iter().zip([1.0, 1.0, 2.0]) {
+            assert!(
+                (actual - expected).abs() < 0.001,
+                "distances: {distances:?}"
+            );
+        }
     }
 
     #[test]
@@ -1136,6 +1211,13 @@ mod tests {
                 maximum: MAX_FRAME_WIDTH_MM,
             })
         );
+    }
+
+    #[test]
+    fn given_frame_exceeding_canvas_when_building_cutout_then_dedicated_error_is_returned() {
+        let input = CutoutInput::new(5.0, 5.0);
+
+        assert_eq!(build_cutout(&input), Err(GeoError::FrameExceedsCanvas));
     }
 
     #[test]

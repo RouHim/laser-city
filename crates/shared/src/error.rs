@@ -19,6 +19,8 @@ pub enum GeoError {
     },
     /// No layers were selected for a query or export.
     NoLayersSelected,
+    /// The frame consumes the entire requested output canvas.
+    FrameExceedsCanvas,
     /// Serialization of an export document failed.
     ExportFailed(String),
     /// A map span in meters is not positive and finite.
@@ -53,6 +55,7 @@ impl fmt::Display for GeoError {
             Self::NoLayersSelected => {
                 write!(f, "no layers selected: choose at least one layer")
             }
+            Self::FrameExceedsCanvas => write!(f, "frame width leaves no interior canvas"),
             Self::ExportFailed(reason) => write!(f, "export failed: {reason}"),
             Self::InvalidSpanM(span) => write!(
                 f,

@@ -48,11 +48,11 @@ pub fn build_cutout_input(input: &ExportInput, canvas: &MmCanvas) -> Result<Cuto
         .as_deref()
         .is_some_and(|name| !name.trim().is_empty());
     if cutout.linear_paths.is_empty() && cutout.island_paths.is_empty() && !has_city_name {
-        return Err(
-            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. \\
-             Bitte anderen Ausschnitt oder andere Layer wählen."
-                .to_string(),
-        );
+        return Err(concat!(
+            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. ",
+            "Bitte anderen Ausschnitt oder andere Layer wählen."
+        )
+        .to_string());
     }
     Ok(cutout)
 }
@@ -302,6 +302,9 @@ mod tests {
 
         let message = build_cutout_input(&input, &canvas).expect_err("no drawable data");
 
-        assert!(message.contains("Keine Daten"), "{message}");
+        assert_eq!(
+            message,
+            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. Bitte anderen Ausschnitt oder andere Layer wählen."
+        );
     }
 }

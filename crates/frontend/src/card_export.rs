@@ -13,6 +13,11 @@ use crate::model::{
     parse_material_id,
 };
 
+const CATALOG_ERROR_MESSAGE: &str = concat!(
+    "Der Materialkatalog konnte nicht geladen werden. ",
+    "Bitte die Seite neu laden und es erneut versuchen."
+);
+
 /// Runs an export and reports both filenames or the actionable failure.
 #[allow(clippy::too_many_arguments)]
 fn handle_export(
@@ -73,9 +78,7 @@ pub fn ExportCard(
     let catalog = m1_material_catalog();
     let catalog_error = catalog.as_ref().err().map(|error| {
         leptos::logging::error!("embedded material catalog is invalid: {error}");
-        "Der Materialkatalog konnte nicht geladen werden. \\
-         Bitte die Seite neu laden und es erneut versuchen."
-            .to_string()
+        CATALOG_ERROR_MESSAGE.to_string()
     });
     let catalog_failed = catalog_error.is_some();
     let materials = catalog.unwrap_or_default();
@@ -231,5 +234,18 @@ pub fn ExportCard(
                 })
             }}
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_catalog_failure_when_displaying_error_then_message_has_no_literal_backslash() {
+        assert_eq!(
+            CATALOG_ERROR_MESSAGE,
+            "Der Materialkatalog konnte nicht geladen werden. Bitte die Seite neu laden und es erneut versuchen."
+        );
     }
 }
