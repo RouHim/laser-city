@@ -43,4 +43,10 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
 
 - finish-reviewer/documenter-Agenten existieren in diesem Harness (Vibe) nicht →
   pragmatisches Selbst-Review gegen reference/craft-floor.md, DESIGN.md manuell am Ende.
-- Captures über `impeccable shot` (Engine 0.1.55, gecacht und checksum-verifiziert).
+- `impeccable shot` feuert bei WASM-Apps vor dem Mount (nur CSS-Hintergrund im Bild);
+  Captures liefen deshalb über die CDP-Pipeline mit explizitem Wait (Light/Dark via
+  Emulation.setEmulatedMedia), Ablage in .impeccable/review/ (runtime state, nicht committed).
+- Detektor-Fund "overused-font: Inter" ist per begründeter Ignore-Regel in
+  .impeccable/config.json entschärft: Gepinnter Apple-HIG-Brief verlangt SF-Metrics,
+  SF Pro ist nicht redistributable, Inter ist der OFL-Standard-Match (Brief schlägt
+  Pattern-Warning laut new-work.md/craft-floor.md).

@@ -1,38 +1,73 @@
 /* laser-city — Apple Human Interface Guidelines (gepinnter Stil).
-   System-Font-Stack, transluzente Materialien, dezente Borders,
-   Ecken 10–14 px, Akzentblau #007aff, light/dark via prefers-color-scheme. */
+   Richtung: native macOS-Anmutung. Inter (selbst gehostet, OFL) als
+   SF-Pro-Ersatz, echte Materials mit Blur über Ambient-Mesh,
+   Systempalette, gruppierte Listen, Large-Title-Hierarchie.
+   Light/Dark folgt dem System (prefers-color-scheme). */
+
+@font-face {
+  font-family: "Inter";
+  src: url("InterVariable.woff2") format("woff2") tech("variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   --accent: #007aff;
-  --accent-hover: #0071eb;
+  --accent-hover: #0071e3;
+  --accent-tint: rgba(0, 122, 255, 0.12);
+  --focus-ring: rgba(0, 122, 255, 0.35);
   --text: #1d1d1f;
   --text-secondary: #6e6e73;
-  --background: linear-gradient(160deg, #f5f5f7 0%, #e9e9ee 100%);
-  --material: rgba(255, 255, 255, 0.72);
-  --material-strong: rgba(255, 255, 255, 0.85);
-  --border: rgba(0, 0, 0, 0.08);
   --fill: rgba(120, 120, 128, 0.12);
   --fill-hover: rgba(120, 120, 128, 0.2);
-  --danger: #ff3b30;
+  --separator: rgba(60, 60, 67, 0.12);
+  --material: rgba(255, 255, 255, 0.66);
+  --material-edge: rgba(0, 0, 0, 0.06);
+  --segment-thumb: #ffffff;
+  --danger: #d70015;
   --success: #248a3d;
   --preview-surface: #ffffff;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --preview-ink: #6e6e73;
+  --preview-danger: #d70015;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 12px 32px -8px rgba(0, 0, 0, 0.12);
+  --scrollbar: rgba(60, 60, 67, 0.3);
+  --dot-ring: rgba(0, 0, 0, 0.08);
+  --mesh-base: #f5f5f7;
+  --mesh-1: rgba(0, 122, 255, 0.1);
+  --mesh-2: rgba(175, 82, 222, 0.1);
+  --mesh-3: rgba(255, 149, 0, 0.08);
+  --mesh-4: rgba(52, 199, 89, 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --accent: #0a84ff;
+    --accent-hover: #409cff;
+    --accent-tint: rgba(10, 132, 255, 0.2);
+    --focus-ring: rgba(10, 132, 255, 0.45);
     --text: #f5f5f7;
     --text-secondary: #98989d;
-    --background: linear-gradient(160deg, #1c1c1e 0%, #000000 100%);
-    --material: rgba(28, 28, 30, 0.72);
-    --material-strong: rgba(44, 44, 46, 0.85);
-    --border: rgba(255, 255, 255, 0.1);
     --fill: rgba(120, 120, 128, 0.24);
     --fill-hover: rgba(120, 120, 128, 0.36);
+    --separator: rgba(84, 84, 88, 0.65);
+    --material: rgba(28, 28, 30, 0.65);
+    --material-edge: rgba(255, 255, 255, 0.09);
+    --segment-thumb: #636366;
     --danger: #ff453a;
     --success: #30d158;
+    /* Die Vorschau bleibt "Papier": WYSIWYG zum Laser-Ergebnis. */
     --preview-surface: #f5f1e8;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4);
+    --preview-ink: #6e6e73;
+    --preview-danger: #d70015;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+    --scrollbar: rgba(235, 235, 245, 0.3);
+    --dot-ring: rgba(255, 255, 255, 0.28);
+    --mesh-base: #000000;
+    --mesh-1: rgba(10, 132, 255, 0.16);
+    --mesh-2: rgba(191, 90, 242, 0.14);
+    --mesh-3: rgba(255, 159, 10, 0.1);
+    --mesh-4: rgba(48, 209, 88, 0.08);
   }
 }
 
@@ -40,39 +75,74 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--background);
-  background-attachment: fixed;
+  background: var(--mesh-base);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
-    sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Ambient-Mesh: macOS-Wallpaper-Art, damit die Materials sichtbar brechen.
+   Eine authored Motion: langsamer Drift (60 s), reduced-motion respektiert. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  background:
+    radial-gradient(42% 38% at 18% 22%, var(--mesh-1) 0%, transparent 100%),
+    radial-gradient(40% 36% at 84% 18%, var(--mesh-2) 0%, transparent 100%),
+    radial-gradient(45% 40% at 78% 84%, var(--mesh-3) 0%, transparent 100%),
+    radial-gradient(38% 34% at 22% 88%, var(--mesh-4) 0%, transparent 100%);
+  animation: mesh-drift 60s ease-in-out infinite alternate;
+}
+
+@keyframes mesh-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1%, 0) scale(1.06);
+  }
+}
+
+::selection {
+  background: var(--accent-tint);
 }
 
 .app {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 28px 20px 40px;
+  padding: 36px 20px 40px;
 }
 
 .app-header {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .app-header h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: clamp(26px, 3.5vw, 32px);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.022em;
+  line-height: 1.15;
 }
 
 .subtitle {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   color: var(--text-secondary);
+  font-size: 15px;
 }
 
 .layout {
@@ -86,6 +156,10 @@ body {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .preview-card {
+    position: static;
+  }
 }
 
 .controls {
@@ -94,27 +168,27 @@ body {
   gap: 16px;
 }
 
-/* Translucentes Material (Apple "Materials") */
+/* Material-Karten: transluzent, blur + saturate, Haarlinie, weicher Schatten. */
 .card {
   background: var(--material);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--material-edge);
+  border-radius: 16px;
   box-shadow: var(--shadow);
-  padding: 18px;
+  padding: 20px;
 }
 
 .card h2 {
-  margin: 0 0 12px;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  margin: 0 0 14px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .card h3 {
-  margin: 18px 0 8px;
-  font-size: 13px;
+  margin: 22px 0 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -125,28 +199,35 @@ body {
   margin-top: 4px;
 }
 
-/* Formularelemente */
+/* Formularelemente: systemFill, weicher Fokusring. */
 input[type="text"] {
   flex: 1;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 7px 11px;
   font: inherit;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--fill);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+
+input[type="text"]::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 input[type="text"]:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.25);
+  background: var(--material);
+  box-shadow: 0 0 0 3.5px var(--focus-ring);
 }
 
 input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -154,10 +235,14 @@ input[type="checkbox"] {
 button {
   font: inherit;
   cursor: pointer;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 8px 16px;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  border: none;
+  border-radius: 9px;
+  padding: 7px 16px;
+  transition: background 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 button:disabled {
@@ -168,7 +253,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   color: #ffffff;
-  font-weight: 500;
+  font-weight: 550;
 }
 
 button.primary:not(:disabled):hover {
@@ -178,7 +263,7 @@ button.primary:not(:disabled):hover {
 button.secondary {
   background: var(--fill);
   color: var(--text);
-  border-color: var(--border);
+  font-weight: 500;
 }
 
 button.secondary:not(:disabled):hover {
@@ -187,8 +272,8 @@ button.secondary:not(:disabled):hover {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3.5px var(--focus-ring);
 }
 
 .search-row {
@@ -208,34 +293,37 @@ input:focus-visible {
 
 .unit {
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Segmented Control (Apple-Stil) */
+/* Segmented Control: Track + schwebender Thumb (Apple-Stil). */
 .segmented {
   display: inline-flex;
   margin-top: 10px;
   padding: 2px;
   gap: 2px;
   background: var(--fill);
-  border-radius: 10px;
+  border-radius: 9px;
 }
 
 .segment {
-  border: none;
   background: transparent;
   color: var(--text);
-  padding: 5px 14px;
-  border-radius: 8px;
+  padding: 4px 12px;
+  border-radius: 7px;
   font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .segment.active {
-  background: var(--material-strong);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: var(--segment-thumb);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
   font-weight: 600;
 }
 
-/* Layer- und Checkbox-Zeilen */
+/* Layer- und Checkbox-Zeilen: macOS-System-Settings-Anmutung
+   (runde Hover-Zeilen ohne harte Trennlinien). */
 .layer-list {
   display: flex;
   flex-direction: column;
@@ -246,8 +334,8 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px;
-  border-radius: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -260,7 +348,7 @@ input:focus-visible {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 1px solid var(--border);
+  box-shadow: inset 0 0 0 1px var(--dot-ring);
   flex-shrink: 0;
 }
 
@@ -268,36 +356,38 @@ input:focus-visible {
   background-color: #ff0000;
 }
 
-/* Suchergebnisse */
+/* Suchergebnisse: gruppierte Liste, Auswahl als Akzent-Tint. */
 .results {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   max-height: 260px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .result-button {
   width: 100%;
   text-align: left;
-  background: var(--fill);
+  background: transparent;
   color: var(--text);
-  border-color: var(--border);
-  padding: 9px 12px;
+  padding: 8px 10px;
   font-size: 14px;
+  border-radius: 8px;
 }
 
 .result-button:hover {
-  background: var(--fill-hover);
+  background: var(--fill);
 }
 
 .result-button.selected {
-  background: rgba(0, 122, 255, 0.12);
-  border-color: var(--accent);
+  background: var(--accent-tint);
   color: var(--accent);
+  font-weight: 550;
 }
 
 .selected-place {
@@ -311,7 +401,7 @@ input:focus-visible {
   font-weight: 600;
 }
 
-/* Vorschau */
+/* Vorschau: sticky Karte, Papier-Fläche mit innenliegendem Schatten. */
 .preview-card {
   position: sticky;
   top: 20px;
@@ -319,9 +409,9 @@ input:focus-visible {
 
 .preview-frame {
   position: relative;
-  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--preview-surface);
+  box-shadow: inset 0 0 0 1px var(--separator), inset 0 2px 8px rgba(0, 0, 0, 0.05);
   min-height: 320px;
   display: flex;
   align-items: center;
@@ -350,12 +440,12 @@ input:focus-visible {
   gap: 10px;
   padding: 24px;
   text-align: center;
-  color: var(--text-secondary);
+  color: var(--preview-ink);
   background: var(--preview-surface);
 }
 
 .preview-overlay .error {
-  color: var(--danger);
+  color: var(--preview-danger);
 }
 
 /* Export */
@@ -405,15 +495,26 @@ input:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2s;
-  }
-}
-
 .app-footer {
-  margin-top: 24px;
+  margin-top: 28px;
   text-align: center;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 2s;
+  }
+
+  button,
+  input[type="text"],
+  .check-row,
+  .result-button {
+    transition: none;
+  }
 }
