@@ -1,5 +1,5 @@
-//! Backend von laser-city: liefert das eingebettete Frontend aus und
-//! proxyt die OSM-APIs (Nominatim, Overpass) mit Cache und Rate-Limit.
+//! Backend of laser-city: serves the embedded frontend and
+//! proxies the OSM APIs (Nominatim, Overpass) with cache and rate limit.
 
 use laser_city_server::cache::TtlCache;
 use laser_city_server::config::Config;
@@ -7,9 +7,13 @@ use laser_city_server::handlers::AppState;
 use laser_city_server::rate_limit::RateLimiter;
 use laser_city_server::router::build_app;
 use laser_city_server::upstream::UreqUpstream;
+use mimalloc::MiMalloc;
 use std::sync::Arc;
 use std::time::Duration;
 use tracing_subscriber::EnvFilter;
+
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,7 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = build_app(state);
     let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
-    tracing::info!("laser-city lauscht auf http://{}", config.bind_addr);
+    tracing::info!("laser-city listening on http://{}", config.bind_addr);
     axum::serve(listener, app).await?;
     Ok(())
 }
