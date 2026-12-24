@@ -13,6 +13,8 @@ pub enum GeoError {
     InvalidWidthMm(f64),
     /// No layers were selected for a query or export.
     NoLayersSelected,
+    /// Serialization of an export document failed.
+    ExportFailed(String),
 }
 
 impl fmt::Display for GeoError {
@@ -33,6 +35,7 @@ impl fmt::Display for GeoError {
             Self::NoLayersSelected => {
                 write!(f, "no layers selected: choose at least one layer")
             }
+            Self::ExportFailed(reason) => write!(f, "export failed: {reason}"),
         }
     }
 }

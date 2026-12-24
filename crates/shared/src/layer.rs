@@ -27,6 +27,25 @@ impl LaserOperation {
             Self::FillVectorEngrave => "FILL_VECTOR_ENGRAVING",
         }
     }
+
+    /// Default laser power in percent (starting point, editable in the
+    /// app and in xTool Studio).
+    pub fn default_power(&self) -> u32 {
+        match self {
+            Self::VectorCut => 80,
+            Self::VectorEngrave => 30,
+            Self::FillVectorEngrave => 45,
+        }
+    }
+
+    /// Default speed in mm/s (starting point).
+    pub fn default_speed_mm_s(&self) -> f64 {
+        match self {
+            Self::VectorCut => 10.0,
+            Self::VectorEngrave => 100.0,
+            Self::FillVectorEngrave => 150.0,
+        }
+    }
 }
 
 impl Layer {
@@ -186,5 +205,17 @@ mod tests {
         assert_eq!(style.color, "#0066cc");
         assert!((style.stroke_mm - 0.3).abs() < 1e-9);
         assert_eq!(style.operation, LaserOperation::VectorEngrave);
+    }
+
+    #[test]
+    fn given_vector_cut_when_reading_default_params_then_power_80_speed_10() {
+        assert_eq!(LaserOperation::VectorCut.default_power(), 80);
+        assert!((LaserOperation::VectorCut.default_speed_mm_s() - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn given_vector_engrave_when_reading_default_params_then_power_30_speed_100() {
+        assert_eq!(LaserOperation::VectorEngrave.default_power(), 30);
+        assert!((LaserOperation::VectorEngrave.default_speed_mm_s() - 100.0).abs() < 1e-9);
     }
 }

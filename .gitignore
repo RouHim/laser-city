@@ -1,4 +1,5 @@
 /target
 .tools/
 /crates/frontend/dist
+/probe/
 **/*.rs.bk

@@ -1,16 +1,11 @@
 //! SVG generator: produces a millimeter-exact SVG (1 unit = 1 mm,
 //! Y pointing down) from projected layer paths.
 
-use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LayerStyle};
-use crate::mercator::ProjectedPoint;
+use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM};
 use crate::mm_canvas::MmCanvas;
 use crate::path_data::{fmt_mm, path_data};
 
-/// Paths of one layer, already projected into Web Mercator meters.
-pub struct LayerPaths {
-    pub style: LayerStyle,
-    pub paths: Vec<Vec<ProjectedPoint>>,
-}
+pub use crate::layer_paths::LayerPaths;
 
 /// Options for SVG generation.
 #[derive(Debug, Clone, Copy)]
