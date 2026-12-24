@@ -1,3 +1,10 @@
+# [0.3.0](https://github.com/RouHim/laser-city/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* **frontend:** refine wordmark and material select ([ae28f87](https://github.com/RouHim/laser-city/commit/ae28f8704882088b58df8429e7ea3c384a030583))
+
 # [0.2.0](https://github.com/RouHim/laser-city/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
