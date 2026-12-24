@@ -1,10 +1,11 @@
-//! HTTP-Handler gemäß API-Vertrag v1.
+//! HTTP handlers per API contract v1.
 //!
-//! Reihenfolge pro Request: Validierung → Cache → Rate-Limit → Upstream.
-//! Cache-Treffer verbrauchen kein Upstream-Kontingent.
+//! Order per request: validation → cache → rate limit → upstream.
+//! Cache hits consume no upstream quota.
 
 use crate::api::{ErrorBody, LayerWays, MapRequest, MapResponse, WayDto};
 use crate::cache::TtlCache;
+use crate::error_text::geo_error_message;
 use crate::rate_limit::RateLimiter;
 use crate::upstream::Upstream;
 use axum::Json;
@@ -13,15 +14,14 @@ use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use laser_city_shared::bbox::LatLonBbox;
-use laser_city_shared::error::GeoError;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Maximale Kantenlänge eines Karten-Ausschnitts in projizierten Metern (5 km).
+/// Maximum edge length of a map excerpt in projected meters (5 km).
 const MAX_EXTENT_M: f64 = 5000.0;
 
-/// Geteilter Anwendungszustand (Upstream als Trait → in Tests mockbar).
+/// Shared application state (upstream as a trait → mockable in tests).
 pub struct AppState {
     pub upstream: Arc<dyn Upstream>,
     pub cache: Arc<TtlCache>,
@@ -29,7 +29,7 @@ pub struct AppState {
     pub map_limiter: Arc<RateLimiter>,
 }
 
-/// GET /api/geocode?q=… → normalisierte Orte oder Fehler-Body.
+/// GET /api/geocode?q=… → normalized places or error body.
 pub async fn geocode_handler(
     State(state): State<Arc<AppState>>,
     Query(params): Query<HashMap<String, String>>,
@@ -85,7 +85,7 @@ pub async fn geocode_handler(
     }
 }
 
-/// POST /api/map → Ways je Layer oder Fehler-Body.
+/// POST /api/map → ways per layer or error body.
 pub async fn map_handler(
     State(state): State<Arc<AppState>>,
     payload: Result<Json<MapRequest>, JsonRejection>,
@@ -108,7 +108,7 @@ pub async fn map_handler(
     ) {
         Ok(bbox) => bbox,
         Err(error) => {
-            return error_response(StatusCode::BAD_REQUEST, &bbox_error_message(&error));
+            return error_response(StatusCode::BAD_REQUEST, &geo_error_message(&error));
         }
     };
     if request.layers.is_empty() {
@@ -184,22 +184,6 @@ pub async fn map_handler(
                 "Interner Fehler: Die Antwort konnte nicht erstellt werden ({error}). Bitte erneut versuchen."
             ),
         ),
-    }
-}
-
-/// Maps a bbox validation error to an actionable German message.
-/// Wording is aligned with the frontend so the UI sounds consistent.
-fn bbox_error_message(error: &GeoError) -> String {
-    match error {
-        GeoError::LatitudeOutOfRange(lat) => format!(
-            "Breitengrad {lat} liegt außerhalb des Web-Mercator-Bereichs (±85,0511°). Bitte einen anderen Ausschnitt wählen."
-        ),
-        GeoError::InvalidBoundingBox => concat!(
-            "Der Kartenausschnitt ist ungültig (Süden muss unter Norden und Westen links von ",
-            "Osten liegen). Bitte den Ausschnitt anpassen."
-        )
-        .to_string(),
-        _ => "Der Kartenausschnitt ist ungültig. Bitte den Ausschnitt anpassen.".to_string(),
     }
 }
 

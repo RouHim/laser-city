@@ -1,4 +1,4 @@
-//! Karte „8 · Export“: .xcs-, .xs- und .svg-Download (clientseitig erzeugt).
+//! Card "8 · Export": .xcs, .xs and .svg download (generated client-side).
 
 use std::collections::HashSet;
 
@@ -13,7 +13,7 @@ use crate::model::{
     parse_material_id,
 };
 
-/// Führt einen Export aus und meldet das Ergebnis in der UI.
+/// Runs an export and reports the result in the UI.
 #[allow(clippy::too_many_arguments)]
 fn handle_export(
     status: RwSignal<Option<ExportStatus>>,
@@ -58,9 +58,20 @@ pub fn ExportCard(
     preview: Memo<PreviewState>,
 ) -> impl IntoView {
     let export_status = RwSignal::new(None::<ExportStatus>);
-    // Zur Compile-Zeit eingebetteter Katalog; ein Parse-Fehler ist praktisch
-    // ausgeschlossen — im Fehlerfall bliebe die Auswahlliste leer statt zu paniken.
-    let catalog = m1_material_catalog().unwrap_or_default();
+    let material_error = RwSignal::new(None::<String>);
+    // Catalog embedded at compile time; a parse failure is practically
+    // impossible, but it must surface as an actionable German UI error
+    // instead of a silently empty select. The technical detail goes to
+    // the browser console, the user sees the actionable message.
+    let catalog = m1_material_catalog();
+    let catalog_error = catalog.as_ref().err().map(|error| {
+        leptos::logging::error!("embedded material catalog is invalid: {error}");
+        "Der Materialkatalog konnte nicht geladen werden. \
+         Bitte die Seite neu laden und es erneut versuchen."
+            .to_string()
+    });
+    let catalog_failed = catalog_error.is_some();
+    let materials = catalog.unwrap_or_default();
 
     let on_export_xcs = move |_| {
         handle_export(
@@ -110,20 +121,32 @@ pub fn ExportCard(
     view! {
         <section class="card">
             <h2>{"8 · Export"}</h2>
-            <label class="width-row" style="margin-bottom: 10px;">
+            {move || {
+                catalog_error.clone().map(|message| {
+                    view! { <p class="error" role="alert">{message}</p> }
+                })
+            }}
+            <label class="width-row material-row">
                 <span>{"Material"}</span>
                 <select
-                    style="max-width: 100%;"
+                    class="material-select"
+                    prop:disabled=move || catalog_failed
                     prop:value=move || {
                         material_id.get().map(|id| id.to_string()).unwrap_or_default()
                     }
                     on:change=move |ev| {
-                        material_id.set(parse_material_id(&event_target_value(&ev)))
+                        match parse_material_id(&event_target_value(&ev)) {
+                            Ok(id) => {
+                                material_id.set(id);
+                                material_error.set(None);
+                            }
+                            Err(message) => material_error.set(Some(message)),
+                        }
                     }
                 >
                     <option value="">{"— kein Material —"}</option>
                     <For
-                        each=move || catalog.clone()
+                        each=move || materials.clone()
                         key=|material: &XcsMaterial| material.id
                         children=move |material: XcsMaterial| {
                             view! {
@@ -135,6 +158,11 @@ pub fn ExportCard(
                     />
                 </select>
             </label>
+            {move || {
+                material_error
+                    .get()
+                    .map(|message| view! { <p class="error" role="alert">{message}</p> })
+            }}
             <div class="export-row">
                 <button
                     type="button"

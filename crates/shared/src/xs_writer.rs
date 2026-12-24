@@ -263,7 +263,7 @@ fn canvas_meta_json(canvas: &Value, canvas_id: &str, display_count: usize) -> Va
 /// document. Single source of truth for the material binding fields:
 /// [`generate_xcs`] has already computed material, thickness, diameter
 /// and perimeter from `options.material` (see
-/// `probe/REPORT-material-xcs.md`).
+/// `docs/material-xcs-report.md`).
 fn laser_plane_data<'a>(document: &'a Value, canvas_id: &str) -> Result<&'a Value, GeoError> {
     let device_data = document["device"]["data"]["value"]
         .as_array()

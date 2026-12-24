@@ -28,8 +28,8 @@ fn clip_segment(
     let dy = end.y - start.y;
     let mut t_min = 0.0_f64;
     let mut t_max = 1.0_f64;
-    // (p, q) pro Kante: p = Richtungskomponente, q = Abstand von start
-    // zur Kante. p < 0: Kante wird betreten, p > 0: Kante wird verlassen.
+    // (p, q) per edge: p = direction component, q = distance from start
+    // to the edge. p < 0: the edge is entered, p > 0: the edge is left.
     let edges = [
         (-dx, start.x),         // x >= 0
         (dx, width - start.x),  // x <= width
@@ -39,7 +39,7 @@ fn clip_segment(
     for (p, q) in edges {
         if p == 0.0 {
             if q < 0.0 {
-                // Parallel zur Kante und außerhalb.
+                // Parallel to the edge and outside.
                 return None;
             }
             continue;
@@ -93,15 +93,15 @@ pub fn clip_polyline(points: &[MmPoint], width: f64, height: f64) -> Vec<Vec<MmP
     for pair in points.windows(2) {
         let (start, end) = (pair[0], pair[1]);
         if same_point(start, end) {
-            // Doppelte Stützpunkte tragen keine Geometrie; die Kette
-            // bleibt offen, das nächste Segment setzt am selben Punkt an.
+            // Duplicate vertices carry no geometry; the chain stays
+            // open and the next segment continues at the same point.
             continue;
         }
         match clip_segment(start, end, width, height) {
             None => close_current(&mut current, &mut subpaths),
             Some((a, b)) if same_point(a, b) => {
-                // Streifender Kontakt (z. B. nur ein Eckpunkt): nichts
-                // Zeichnbares, die Kette wird abgeschlossen.
+                // Grazing contact (e.g. a single corner point): nothing
+                // drawable, so the chain is closed.
                 close_current(&mut current, &mut subpaths);
             }
             Some((a, b)) => {
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn given_projected_path_crossing_canvas_when_clip_path_then_mm_subpath_on_edges() {
-        // Extent 1024x512 m auf 128 mm Breite: Scale 0.125, Höhe 64 mm.
+        // Extent 1024x512 m at 128 mm width: scale 0.125, height 64 mm.
         // y = 256 m -> y_mm = (512 - 256) * 0.125 = 32.
         let path = vec![
             ProjectedPoint {

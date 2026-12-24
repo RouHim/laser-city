@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn given_path_crossing_the_canvas_when_building_path_data_then_clipped_to_edges() {
-        // y = 256 m -> 32 mm; x von -12.5 mm bis 140.5 mm.
+        // y = 256 m -> 32 mm; x from -12.5 mm to 140.5 mm.
         let path = vec![
             ProjectedPoint {
                 x: -100.0,
@@ -115,8 +115,8 @@ mod tests {
 
     #[test]
     fn given_path_leaving_and_reentering_when_building_path_data_then_two_subpaths() {
-        // mm-Verlauf: (-12.5,32) -> (64,32) -> (140.5,32) -> (140.5,51.5)
-        // -> (-12.5,51.5). Der Ausflug bei x=140.5 liegt außerhalb.
+        // mm course: (-12.5,32) -> (64,32) -> (140.5,32) -> (140.5,51.5)
+        // -> (-12.5,51.5). The excursion at x=140.5 lies outside.
         let path = vec![
             ProjectedPoint {
                 x: -100.0,

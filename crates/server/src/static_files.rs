@@ -1,6 +1,6 @@
-//! Auslieferung des eingebetteten Frontends (rust-embed).
-//! Im Debug-Build liest rust-embed live von der Platte, im Release-Build
-//! ist alles im Binary embedded (dann nach Frontend-Änderungen neu bauen).
+//! Serving of the embedded frontend (rust-embed).
+//! In debug builds rust-embed reads live from disk; in release builds
+//! everything is embedded in the binary (rebuild after frontend changes).
 
 use axum::extract::Path;
 use axum::http::{StatusCode, header};
@@ -16,13 +16,13 @@ pub async fn serve_root() -> Response {
     serve_asset("index.html")
 }
 
-/// GET /assets/{*path} → statische Datei aus dem Frontend-Bundle.
+/// GET /assets/{*path} → static file from the frontend bundle.
 pub async fn serve_asset_path(Path(path): Path<String>) -> Response {
     serve_asset(&path)
 }
 
-/// Fallback für Root-relative Asset-Pfade (trunk-Default) und SPA-Routen.
-/// Nutzt die URI direkt, da Fallback-Routen keine Pfad-Parameter haben.
+/// Fallback for root-relative asset paths (trunk default) and SPA routes.
+/// Uses the URI directly because fallback routes have no path parameters.
 pub async fn serve_spa(uri: axum::http::Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.is_empty() {
@@ -94,7 +94,7 @@ mod tests {
         let response = test_app()
             .oneshot(
                 Request::builder()
-                    .uri("/assets/gibt-es-nicht.js")
+                    .uri("/assets/does-not-exist.js")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -135,7 +135,7 @@ mod tests {
         let response = spa_app()
             .oneshot(
                 Request::builder()
-                    .uri("/gibt-es-nicht.js")
+                    .uri("/does-not-exist.js")
                     .body(Body::empty())
                     .unwrap(),
             )

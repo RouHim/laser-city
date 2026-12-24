@@ -1,5 +1,5 @@
-//! Upstream-Zugriff auf die OSM-APIs (Nominatim, Overpass) mit ureq (rustls).
-//! Handler hängen am Upstream-Trait (Dependency Inversion); Tests mocken es.
+//! Upstream access to the OSM APIs (Nominatim, Overpass) via ureq (rustls).
+//! Handlers depend on the Upstream trait (dependency inversion); tests mock it.
 
 use laser_city_shared::bbox::LatLonBbox;
 use laser_city_shared::geocoding::Place;
@@ -7,18 +7,18 @@ use laser_city_shared::layer::Layer;
 use laser_city_shared::osm_model::LatLon;
 use std::fmt;
 
-/// Maximales Upstream-Body-Limit (64 MiB) — über ureqs Default von 10 MiB
-/// hinaus, da große Overpass-Antworten sonst beim Lesen abschneiden.
+/// Maximum upstream body limit (64 MiB) — beyond ureq's default of 10 MiB,
+/// because large Overpass responses would otherwise be truncated while reading.
 const MAX_UPSTREAM_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
-/// Ein Way mit Inline-Geometrie aus der Overpass-Antwort.
+/// One way with inline geometry from the Overpass response.
 #[derive(Debug, Clone)]
 pub struct WayData {
     pub id: u64,
     pub geometry: Vec<LatLon>,
 }
 
-/// Fehler beim Upstream-Zugriff (Netzwerk, HTTP-Status, Parsing).
+/// Error while accessing the upstream (network, HTTP status, parsing).
 #[derive(Debug)]
 pub struct UpstreamError(pub String);
 
@@ -30,14 +30,14 @@ impl fmt::Display for UpstreamError {
 
 impl std::error::Error for UpstreamError {}
 
-/// Abstraktion über die OSM-Upstreams (Nominatim + Overpass).
+/// Abstraction over the OSM upstreams (Nominatim + Overpass).
 pub trait Upstream: Send + Sync {
     fn geocode(&self, query: &str) -> Result<Vec<Place>, UpstreamError>;
     fn fetch_layer(&self, bbox: &LatLonBbox, layer: Layer) -> Result<Vec<WayData>, UpstreamError>;
 }
 
-/// Production-Upstream: ureq (blocking, rustls) gegen Nominatim + Overpass.
-/// Blocking Calls werden von den Handlern via spawn_blocking ausgeführt.
+/// Production upstream: ureq (blocking, rustls) against Nominatim + Overpass.
+/// Blocking calls are executed by the handlers via spawn_blocking.
 pub struct UreqUpstream {
     agent: ureq::Agent,
     nominatim_url: String,
@@ -94,7 +94,8 @@ impl Upstream for UreqUpstream {
         let query = laser_city_shared::overpass_query::build_overpass_query(bbox, &[layer])
             .map_err(|error| {
                 UpstreamError(format!(
-                    "Kartenanfrage konnte nicht erstellt werden ({error})."
+                    "Kartenanfrage konnte nicht erstellt werden: {}",
+                    crate::error_text::geo_error_message(&error)
                 ))
             })?;
         let mut response = self
@@ -132,7 +133,7 @@ impl Upstream for UreqUpstream {
     }
 }
 
-/// Percent-Encodierung nach RFC 3986 (unreserved characters bleiben erhalten).
+/// Percent encoding per RFC 3986 (unreserved characters stay unchanged).
 fn percent_encode(input: &str) -> String {
     let mut encoded = String::new();
     for byte in input.bytes() {
@@ -163,5 +164,31 @@ mod tests {
     #[test]
     fn given_query_with_reserved_chars_when_percent_encoding_then_encoded() {
         assert_eq!(percent_encode("a&b=c?d"), "a%26b%3Dc%3Fd");
+    }
+
+    #[test]
+    fn given_filterless_layer_when_fetching_layer_then_german_actionable_error() {
+        let upstream = UreqUpstream::new(
+            "http://127.0.0.1:9",
+            "http://127.0.0.1:9",
+            "laser-city-test",
+        );
+        let bbox = LatLonBbox::new(52.52, 13.404, 52.521, 13.405).expect("valid bbox");
+
+        // Layer::Text has no Overpass filter, so query building fails before
+        // any network access happens.
+        let error = upstream
+            .fetch_layer(&bbox, Layer::Text)
+            .expect_err("a filterless layer cannot build an Overpass query");
+
+        let message = error.to_string();
+        assert!(
+            message.contains("Keine Layer ausgewählt"),
+            "expected the shared German mapping, got: {message}"
+        );
+        assert!(
+            !message.contains("no layers selected"),
+            "the English GeoError display must not leak into the UI text: {message}"
+        );
     }
 }

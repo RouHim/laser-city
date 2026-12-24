@@ -1,5 +1,5 @@
-//! Karte „Einstellungen“: Kartenausschnitt (2), Ausgabebreite (3),
-//! Layer (4), Schneiderahmen (5), Textblock (6).
+//! Card "Settings": map excerpt (2), output width (3), layers (4),
+//! cut frame (5), text block (6).
 
 use std::collections::HashSet;
 
@@ -11,10 +11,10 @@ use crate::model::{MAX_SPAN_M, layer_label, parse_span_m, parse_width_mm};
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
 const WIDTH_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
 
-/// Zahlenfeld mit Einheit und Preset-Buttons (Segmented Control).
+/// Numeric field with unit and preset buttons (segmented control).
 ///
-/// `parse` validiert die Roheingabe; ungültige Eingaben bleiben im
-/// Feld stehen und werden an anderer Stelle als Fehlermeldung gezeigt.
+/// `parse` validates the raw input; invalid entries stay in the field
+/// and are shown as an error message elsewhere.
 #[component]
 fn NumberField(
     aria_label: &'static str,

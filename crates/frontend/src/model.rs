@@ -1,8 +1,8 @@
-//! Reine Fachlogik und UI-Zustände des Frontends.
+//! Pure domain logic and UI state of the frontend.
 //!
-//! Alle Funktionen hier sind frei von Framework- und I/O-Abhängigkeiten
-//! und deshalb nativ testbar. Die wasm-spezifischen Teile (HTTP, Download)
-//! liegen in `api`, `download` und `export`.
+//! All functions here are free of framework and I/O dependencies and
+//! therefore natively testable. The wasm-specific parts (HTTP, download)
+//! live in `api`, `download` and `export`.
 
 use std::collections::HashSet;
 
@@ -15,11 +15,13 @@ use laser_city_shared::material::{XcsMaterial, find_material};
 use laser_city_shared::mm_canvas::{MmCanvas, MmPoint};
 use laser_city_shared::osm_model::LatLon;
 use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
-use laser_city_shared::text_paths::{TextAlign, TextPathError, mm_to_projected, render_text};
+use laser_city_shared::text_paths::{
+    LINE_SPACING_FACTOR, TextAlign, TextPathError, mm_to_projected, render_text,
+};
 
 use crate::dto::{BboxDto, GeocodeResult, MapResponse};
 
-/// Zustand der Ortssuche.
+/// State of the place search.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchState {
     Idle,
@@ -28,17 +30,17 @@ pub enum SearchState {
     Error(String),
 }
 
-/// Zustand der Kartendaten (`POST /api/map`).
+/// State of the map data (`POST /api/map`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum MapState {
-    /// Kein Ort gewählt oder keine Layer aktiviert.
+    /// No place chosen or no layers enabled.
     Idle,
     Loading,
     Ready(MapResponse),
     Error(String),
 }
 
-/// Fertig gerenderte Vorschau-Daten.
+/// Fully rendered preview data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewData {
     pub svg: String,
@@ -47,24 +49,24 @@ pub struct PreviewData {
     pub way_count: usize,
 }
 
-/// Zustand der Live-Vorschau.
+/// State of the live preview.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PreviewState {
-    /// Noch kein Ort ausgewählt.
+    /// No place selected yet.
     Empty,
     Loading,
     Error(String),
     Ready(PreviewData),
 }
 
-/// Rückmeldung nach einem Export-Klick.
+/// Feedback after an export click.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExportStatus {
     Success(String),
     Error(String),
 }
 
-/// Alle Eingaben, die ein Export braucht (aus den UI-Signalen gelesen).
+/// All inputs an export needs (read from the UI signals).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportInput {
     pub place_name: String,
@@ -74,17 +76,17 @@ pub struct ExportInput {
     pub enabled: HashSet<Layer>,
     pub show_frame: bool,
     pub text_lines: Vec<String>,
-    /// Gewähltes Material für den XCS/XS-Export; `None` exportiert wie
-    /// bisher ohne Material („Unknown Material“ in xTool Studio).
+    /// Chosen material for the XCS/XS export; `None` exports as before
+    /// without material ("Unknown Material" in xTool Studio).
     pub material: Option<XcsMaterial>,
 }
 
-/// Sammelt die Export-Eingaben aus dem aktuellen UI-Zustand.
+/// Collects the export inputs from the current UI state.
 ///
-/// Die Bounding Box wird aus Orts-Zentrum und Ausschnitt-Größe abgeleitet
-/// (nicht aus der rohen Nominatim-BBox). Fehler sind actionable deutsch
-/// formuliert, damit sie direkt in der UI angezeigt werden können.
-#[allow(clippy::too_many_arguments)] // flache Parameterliste wie handle_export
+/// The bounding box is derived from the place center and the excerpt size
+/// (not from the raw Nominatim bbox). Errors are phrased as actionable
+/// German so they can be shown directly in the UI.
+#[allow(clippy::too_many_arguments)] // flat parameter list like handle_export
 pub fn collect_export_input(
     place: Option<&GeocodeResult>,
     width_raw: &str,
@@ -110,8 +112,8 @@ pub fn collect_export_input(
         MapState::Error(message) => return Err(message.clone()),
         MapState::Idle => return Err("Bitte zuerst einen Ort auswählen.".to_string()),
     };
-    // Erst auflösen, wenn alle anderen Eingaben gültig sind, damit die
-    // bisherigen Fehlermeldungen ihre Priorität behalten.
+    // Resolve only once all other inputs are valid, so the existing error
+    // messages keep their priority.
     let material = resolve_material(material_id)?;
     Ok(ExportInput {
         place_name: place.display_name.clone(),
@@ -129,18 +131,23 @@ pub fn collect_export_input(
     })
 }
 
-/// Parst den Wert des Material-Selects: leer → kein Material,
-/// numerisch → Material-ID, alles andere → kein Material (robust,
-/// der Wert kommt aus den Katalog-Optionen).
-pub fn parse_material_id(raw: &str) -> Option<u32> {
+/// Parses the value of the material select: empty → no material,
+/// numeric → material id, anything else → actionable German error
+/// (invalid input must never silently degrade to "no material").
+pub fn parse_material_id(raw: &str) -> Result<Option<u32>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return None;
+        return Ok(None);
     }
-    trimmed.parse::<u32>().ok()
+    trimmed.parse::<u32>().map(Some).map_err(|_| {
+        format!(
+            "„{trimmed}“ ist keine gültige Material-ID. \
+             Bitte ein Material aus der Liste auswählen."
+        )
+    })
 }
 
-/// Anzeige-Text einer Material-Option („Name · Dicke mm“).
+/// Display text of a material option ("<name> · <thickness> mm").
 pub fn material_option_label(material: &XcsMaterial) -> String {
     format!(
         "{} · {} mm",
@@ -149,8 +156,8 @@ pub fn material_option_label(material: &XcsMaterial) -> String {
     )
 }
 
-/// Formatiert eine Materialdicke für die Auswahlliste: ganze Millimeter
-/// ohne Nachkommastelle, sonst mit deutschem Dezimalkomma.
+/// Formats a material thickness for the selection list: whole millimeters
+/// without decimals, otherwise with a German decimal comma.
 fn format_thickness_mm(thickness_mm: f64) -> String {
     if thickness_mm.fract() == 0.0 {
         format!("{}", thickness_mm as i64)
@@ -159,9 +166,9 @@ fn format_thickness_mm(thickness_mm: f64) -> String {
     }
 }
 
-/// Löst die gewählte Material-ID gegen den eingebetteten Katalog auf.
-/// Unbekannte IDs werden als actionable Fehler gemeldet, damit nie
-/// still ohne Material exportiert wird.
+/// Resolves the chosen material id against the embedded catalog.
+/// Unknown ids are reported as an actionable error so that an export never
+/// silently happens without material.
 pub fn resolve_material(material_id: Option<u32>) -> Result<Option<XcsMaterial>, String> {
     match material_id {
         None => Ok(None),
@@ -174,7 +181,7 @@ pub fn resolve_material(material_id: Option<u32>) -> Result<Option<XcsMaterial>,
     }
 }
 
-/// Deutsche Anzeigenamen der Layer in der Display-Reihenfolge.
+/// German display names of the layers in display order.
 pub fn layer_label(layer: Layer) -> &'static str {
     match layer {
         Layer::Roads => "Straßen",
@@ -182,13 +189,13 @@ pub fn layer_label(layer: Layer) -> &'static str {
         Layer::Buildings => "Gebäude",
         Layer::Parks => "Parks",
         Layer::Railways => "Bahnlinien",
-        // Text ist kein Karten-Layer (keine Checkbox-Liste), aber für
-        // exhaustive Matches und ggf. spätere Anzeigen benötigt.
+        // Text is not a map layer (no checkbox list), but needed for
+        // exhaustive matches and possibly later displays.
         Layer::Text => "Textblock",
     }
 }
 
-/// Die standardmäßig aktivierten Layer (Straßen + Wasser).
+/// The layers enabled by default (roads + water).
 pub fn default_enabled_layers() -> HashSet<Layer> {
     Layer::ALL
         .iter()
@@ -197,8 +204,8 @@ pub fn default_enabled_layers() -> HashSet<Layer> {
         .collect()
 }
 
-/// Parst die Breiten-Eingabe (akzeptiert auch deutsches Dezimalkomma)
-/// und validiert sie als positive, endliche Millimeter-Angabe.
+/// Parses the width input (also accepts a German decimal comma) and
+/// validates it as a positive, finite millimeter value.
 pub fn parse_width_mm(input: &str) -> Result<f64, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -216,14 +223,14 @@ pub fn parse_width_mm(input: &str) -> Result<f64, String> {
     Ok(value)
 }
 
-/// Maximales Ausschnitt-Maß pro Seite in Metern. Das Backend lehnt
-/// größere Ausschnitte mit HTTP 400 ab („Der Kartenausschnitt ist zu
-/// groß …: maximal sind 5 km × 5 km erlaubt“); die Prüfung hier gibt
-/// sofort Feedback, ohne einen Request zu verbrennen.
+/// Maximum excerpt size per side in meters. The backend rejects larger
+/// excerpts with HTTP 400 (German message: excerpt too large, at most
+/// 5 km × 5 km allowed); the check here gives immediate feedback without
+/// burning a request.
 pub const MAX_SPAN_M: f64 = 5000.0;
 
-/// Parst die Ausschnitt-Eingabe (Kantenlänge in Metern, dezimales
-/// Komma möglich) und validiert sie gegen das Backend-Limit.
+/// Parses the excerpt input (edge length in meters, decimal comma
+/// possible) and validates it against the backend limit.
 pub fn parse_span_m(input: &str) -> Result<f64, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -247,12 +254,12 @@ pub fn parse_span_m(input: &str) -> Result<f64, String> {
     Ok(value)
 }
 
-/// Baut den Karten-Ausschnitt um das Zentrum des gewählten Ortes.
+/// Builds the map excerpt around the center of the chosen place.
 ///
-/// Die rohe Nominatim-BBox des Suchergebnisses ist für den Laser viel
-/// zu groß (z. B. Berlin ~44×54 km); stattdessen wird ein quadratischer
-/// Ausschnitt mit Kantenlänge `span_m` um `lat`/`lon` gelegt
-/// (Shared-API `LatLonBbox::around_center`, Lon-Spanne cos-korrigiert).
+/// The raw Nominatim bbox of the search result is far too large for the
+/// laser (e.g. Berlin ~44×54 km); instead a square excerpt with edge
+/// length `span_m` is placed around `lat`/`lon` (shared API
+/// `LatLonBbox::around_center`, lon span cos-corrected).
 pub fn build_bbox_around(place: &GeocodeResult, span_m: f64) -> Result<BboxDto, String> {
     let bbox = LatLonBbox::around_center(place.lat, place.lon, span_m)
         .map_err(|e| geo_error_message(&e))?;
@@ -264,7 +271,7 @@ pub fn build_bbox_around(place: &GeocodeResult, span_m: f64) -> Result<BboxDto, 
     })
 }
 
-/// Übersetzt einen [`GeoError`] in eine actionable deutsche Meldung.
+/// Translates a [`GeoError`] into an actionable German message.
 pub fn geo_error_message(error: &GeoError) -> String {
     match error {
         GeoError::LatitudeOutOfRange(lat) => format!(
@@ -288,17 +295,17 @@ pub fn geo_error_message(error: &GeoError) -> String {
     }
 }
 
-/// Baut die mm-Canvas aus Bounding Box und Wunschbreite.
+/// Builds the mm canvas from bounding box and desired width.
 pub fn build_canvas(bbox: &BboxDto, width_mm: f64) -> Result<MmCanvas, String> {
     let validated = LatLonBbox::new(bbox.south, bbox.west, bbox.north, bbox.east)
         .map_err(|e| geo_error_message(&e))?;
     MmCanvas::new(validated.to_extent(), width_mm).map_err(|e| geo_error_message(&e))
 }
 
-/// Wandelt die API-Antwort in projizierte Layer-Pfade um.
+/// Converts the API response into projected layer paths.
 ///
-/// Berücksichtigt nur aktivierte Layer und verwirft Ways mit weniger als
-/// zwei Koordinaten (für den Laser nicht verwertbar).
+/// Only considers enabled layers and discards ways with fewer than two
+/// coordinates (not usable for the laser).
 pub fn build_layer_paths(response: &MapResponse, enabled: &HashSet<Layer>) -> Vec<LayerPaths> {
     response
         .layers
@@ -326,28 +333,27 @@ pub fn build_layer_paths(response: &MapResponse, enabled: &HashSet<Layer>) -> Ve
         .collect()
 }
 
-/// Minimale/maximale Schrifthöhe (Cap-Height) des Textblocks in mm.
+/// Minimum/maximum cap height of the text block in mm.
 pub const TEXT_CAP_HEIGHT_MIN_MM: f64 = 1.0;
 pub const TEXT_CAP_HEIGHT_MAX_MM: f64 = 4.0;
-/// Abstand der letzten Text-Basislinie von der Unterkante der Canvas.
+/// Distance of the last text baseline from the bottom edge of the canvas.
 pub const TEXT_BOTTOM_MARGIN_MM: f64 = 6.0;
 
-/// Schrifthöhe proportional zur Canvas-Breite (2 % der Breite),
-/// begrenzt auf [TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM].
+/// Cap height proportional to the canvas width (2 % of the width),
+/// clamped to [TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM].
 ///
-/// Grund: Die Attributionszeile ist bei 4 mm Cap-Height ca. 151 mm
-/// breit und würde am 100-mm-Preset links/rechts abgeschnitten.
-/// Mit 2 % der Breite passt sie bei jeder Canvas-Größe hinein
-/// (0,755 × Breite); nur bei sehr kleinen Breiten unter ~40 mm
-/// greift das Clipping weiterhin.
+/// Reason: the attribution line is about 151 mm wide at 4 mm cap height
+/// and would be cut off left/right at the 100 mm preset. At 2 % of the
+/// width it fits every canvas size (0.755 × width); only at very small
+/// widths below ~40 mm does clipping still apply.
 pub fn text_cap_height_mm(canvas: &MmCanvas) -> f64 {
     (canvas.width_mm() * 0.02).clamp(TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM)
 }
 
-/// Baut die drei Zeilen des optionalen Textblocks aus dem gewählten Ort:
-/// Kurzname (erster Abschnitt des Anzeigenamens vor dem Komma),
-/// Koordinaten ASCII-only ohne Grad-Zeichen (die Hershey-Schrift hat
-/// keins) und der ODbL-Hinweis.
+/// Builds the three lines of the optional text block from the chosen place:
+/// short name (first segment of the display name before the comma),
+/// coordinates ASCII-only without a degree sign (the Hershey font has
+/// none) and the ODbL notice.
 pub fn text_block_lines(place: &GeocodeResult) -> Vec<String> {
     let short_name = place
         .display_name
@@ -362,15 +368,15 @@ pub fn text_block_lines(place: &GeocodeResult) -> Vec<String> {
     ]
 }
 
-/// Baut den optionalen Textblock als gravierbaren Layer (`Layer::Text`).
+/// Builds the optional text block as an engravable layer (`Layer::Text`).
 ///
-/// `None` bei leeren `lines`. Sonst wird der Block unten zentriert auf
-/// der Canvas platziert: Die letzte Basislinie liegt
-/// `TEXT_BOTTOM_MARGIN_MM` über der Unterkante, die Zeilen davor im
-/// Abstand 1,5 × Schrifthöhe (wie in `render_text`). Alle Punkte werden
-/// über `mm_to_projected` zurück in projizierte Meter gerechnet, damit
-/// der Layer durch die normale Export-Pipeline (Clipping, SVG, XCS, XS)
-/// läuft wie jeder andere Layer.
+/// `None` for empty `lines`. Otherwise the block is placed centered at the
+/// bottom of the canvas: the last baseline lies `TEXT_BOTTOM_MARGIN_MM`
+/// above the bottom edge, the lines before it at a spacing of
+/// [`LINE_SPACING_FACTOR`] × cap height (as in `render_text`). All points
+/// are mapped back into projected meters via `mm_to_projected`, so the
+/// layer flows through the normal export pipeline (clipping, SVG, XCS, XS)
+/// like any other layer.
 pub fn build_text_layer(canvas: &MmCanvas, lines: &[String]) -> Result<Option<LayerPaths>, String> {
     if lines.is_empty() {
         return Ok(None);
@@ -379,7 +385,9 @@ pub fn build_text_layer(canvas: &MmCanvas, lines: &[String]) -> Result<Option<La
     let cap_height = text_cap_height_mm(canvas);
     let origin = MmPoint {
         x: canvas.width_mm() / 2.0,
-        y: canvas.height_mm() - TEXT_BOTTOM_MARGIN_MM - (lines.len() - 1) as f64 * 1.5 * cap_height,
+        y: canvas.height_mm()
+            - TEXT_BOTTOM_MARGIN_MM
+            - (lines.len() - 1) as f64 * LINE_SPACING_FACTOR * cap_height,
     };
     let subpaths = render_text(&line_refs, cap_height, origin, TextAlign::Center).map_err(
         |error| match error {
@@ -403,8 +411,39 @@ pub fn build_text_layer(canvas: &MmCanvas, lines: &[String]) -> Result<Option<La
     }))
 }
 
-/// Erzeugt die SVG-Vorschau aus Canvas, Layern, Rahmen-Option und
-/// optionalem Textblock.
+/// Assembles the renderable layers for both preview and export: the enabled
+/// map layers that carry usable paths, plus the optional text block.
+///
+/// Shared rule for preview and export: the "no data" error is returned only
+/// when neither map paths nor text are present — a text-only result is
+/// valid. Layers without any paths are dropped, and a text block that
+/// rendered no strokes counts as absent.
+pub fn assemble_layers(
+    canvas: &MmCanvas,
+    response: &MapResponse,
+    enabled: &HashSet<Layer>,
+    text_lines: &[String],
+) -> Result<Vec<LayerPaths>, String> {
+    let mut layers: Vec<LayerPaths> = build_layer_paths(response, enabled)
+        .into_iter()
+        .filter(|layer| !layer.paths.is_empty())
+        .collect();
+    if let Some(text_layer) = build_text_layer(canvas, text_lines)?
+        && !text_layer.paths.is_empty()
+    {
+        layers.push(text_layer);
+    }
+    if layers.is_empty() {
+        return Err(
+            "Keine Daten zum Exportieren: die gewählten Layer enthalten für diesen Ausschnitt keine Wege."
+                .to_string(),
+        );
+    }
+    Ok(layers)
+}
+
+/// Produces the SVG preview from canvas, layers, frame option and
+/// optional text block.
 pub fn build_preview(
     bbox: &BboxDto,
     width_mm: f64,
@@ -414,12 +453,13 @@ pub fn build_preview(
     text_lines: &[String],
 ) -> Result<PreviewData, String> {
     let canvas = build_canvas(bbox, width_mm)?;
-    let mut layers = build_layer_paths(response, enabled);
-    // way_count zählt nur Karten-Wege, nicht den Textblock.
-    let way_count = layers.iter().map(|layer| layer.paths.len()).sum();
-    if let Some(text_layer) = build_text_layer(&canvas, text_lines)? {
-        layers.push(text_layer);
-    }
+    let layers = assemble_layers(&canvas, response, enabled, text_lines)?;
+    // way_count counts only map ways, not the text block.
+    let way_count = layers
+        .iter()
+        .filter(|layer| layer.style.layer != Layer::Text)
+        .map(|layer| layer.paths.len())
+        .sum();
     let svg = generate_svg(&canvas, &layers, &SvgOptions { show_frame });
     Ok(PreviewData {
         svg,
@@ -429,8 +469,8 @@ pub fn build_preview(
     })
 }
 
-/// Leitet einen dateisystemfreundlichen Dateinamen-Stamm aus dem
-/// Anzeigenamen ab (erster Abschnitt vor dem Komma, ASCII-gefaltet).
+/// Derives a filesystem-friendly file name stem from the display name
+/// (first segment before the comma, ASCII-folded).
 pub fn file_stem(display_name: &str) -> String {
     let first_segment = display_name.split(',').next().unwrap_or(display_name);
     let folded = first_segment
@@ -493,7 +533,7 @@ mod tests {
                                 },
                             ],
                         },
-                        // Way mit nur einem Punkt: wird verworfen.
+                        // Way with only one point: it is discarded.
                         WayDto {
                             id: 2,
                             geometry: vec![LatLonDto {
@@ -525,8 +565,8 @@ mod tests {
 
     #[test]
     fn given_valid_input_when_parsing_width_then_returns_value() {
-        assert_eq!(parse_width_mm("200").expect("gueltig"), 200.0);
-        assert_eq!(parse_width_mm(" 200,5 ").expect("Komma"), 200.5);
+        assert_eq!(parse_width_mm("200").expect("valid"), 200.0);
+        assert_eq!(parse_width_mm(" 200,5 ").expect("comma"), 200.5);
     }
 
     #[test]
@@ -535,7 +575,7 @@ mod tests {
         assert!(parse_width_mm("abc").is_err());
         assert!(parse_width_mm("-5").is_err());
         assert!(parse_width_mm("0").is_err());
-        let message = parse_width_mm("abc").expect_err("Fehler");
+        let message = parse_width_mm("abc").expect_err("error");
         assert!(message.contains("abc"));
     }
 
@@ -551,7 +591,7 @@ mod tests {
 
     #[test]
     fn given_valid_bbox_and_width_when_building_canvas_then_dimensions_match() {
-        let canvas = build_canvas(&sample_bbox(), 200.0).expect("gueltige Canvas");
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("valid canvas");
 
         assert_eq!(canvas.width_mm(), 200.0);
         assert!(canvas.height_mm() > 0.0);
@@ -580,7 +620,7 @@ mod tests {
 
         assert_eq!(layers.len(), 1);
         assert_eq!(layers[0].style.layer, Layer::Roads);
-        // Der Ein-Punkt-Way wurde verworfen.
+        // The single-point way was discarded.
         assert_eq!(layers[0].paths.len(), 1);
         assert_eq!(layers[0].paths[0][0], project_web_mercator(52.5, 13.4));
     }
@@ -604,7 +644,7 @@ mod tests {
             true,
             &[],
         )
-        .expect("Vorschau");
+        .expect("preview");
 
         assert!(preview.svg.contains("layer-roads"));
         assert!(preview.svg.contains("layer-water"));
@@ -625,7 +665,7 @@ mod tests {
             false,
             &[],
         )
-        .expect("Vorschau");
+        .expect("preview");
 
         assert!(!preview.svg.contains("cut-frame"));
     }
@@ -661,8 +701,8 @@ mod tests {
             display_name: "Berlin, Deutschland".to_string(),
             lat: 52.52,
             lon: 13.405,
-            // Rohe Nominatim-BBox (viel zu groß für den Laser) — wird
-            // für den Karten-Ausschnitt nicht mehr verwendet.
+            // Raw Nominatim bbox (far too large for the laser) — no longer
+            // used for the map excerpt.
             bbox: BboxDto {
                 south: 52.3,
                 west: 13.1,
@@ -674,8 +714,8 @@ mod tests {
 
     #[test]
     fn given_valid_input_when_parsing_span_then_returns_value() {
-        assert_eq!(parse_span_m("2000").expect("gueltig"), 2000.0);
-        assert_eq!(parse_span_m(" 2000,5 ").expect("Komma"), 2000.5);
+        assert_eq!(parse_span_m("2000").expect("valid"), 2000.0);
+        assert_eq!(parse_span_m(" 2000,5 ").expect("comma"), 2000.5);
         assert_eq!(parse_span_m("5000").expect("Maximum"), 5000.0);
     }
 
@@ -685,8 +725,8 @@ mod tests {
         assert!(parse_span_m("abc").is_err());
         assert!(parse_span_m("-5").is_err());
         assert!(parse_span_m("0").is_err());
-        // Über dem Backend-Limit von 5000 m pro Seite.
-        let message = parse_span_m("6000").expect_err("zu groß");
+        // Above the backend limit of 5000 m per side.
+        let message = parse_span_m("6000").expect_err("too large");
         assert!(message.contains("maximal 5000"));
     }
 
@@ -694,17 +734,17 @@ mod tests {
     fn given_place_and_span_when_building_bbox_then_square_centered_on_place() {
         let place = sample_place();
 
-        let bbox = build_bbox_around(&place, 2000.0).expect("gueltige BBox");
+        let bbox = build_bbox_around(&place, 2000.0).expect("valid bbox");
 
-        // Zentrum bleibt das Orts-Zentrum.
+        // The center remains the place center.
         assert!(((bbox.south + bbox.north) / 2.0 - place.lat).abs() < 1e-9);
         assert!(((bbox.west + bbox.east) / 2.0 - place.lon).abs() < 1e-9);
-        // Beide Kanten sind in Metern gleich lang (cos-korrigiert).
+        // Both edges are equally long in meters (cos-corrected).
         let lat_span_m = (bbox.north - bbox.south) * 111_320.0;
         let lon_span_m = (bbox.east - bbox.west) * 111_320.0 * place.lat.to_radians().cos();
         assert!((lat_span_m - 2000.0).abs() < 0.5);
         assert!((lon_span_m - 2000.0).abs() < 0.5);
-        // Die abgeleitete BBox ist viel kleiner als die rohe Nominatim-BBox.
+        // The derived bbox is much smaller than the raw Nominatim bbox.
         assert!(bbox.north - bbox.south < place.bbox.north - place.bbox.south);
     }
 
@@ -712,7 +752,7 @@ mod tests {
     fn given_invalid_span_when_building_bbox_then_actionable_error() {
         let place = sample_place();
 
-        let message = build_bbox_around(&place, 0.0).expect_err("Span 0");
+        let message = build_bbox_around(&place, 0.0).expect_err("span 0");
         assert!(message.contains("ungültig"));
     }
 
@@ -723,7 +763,7 @@ mod tests {
             ..sample_place()
         };
 
-        let message = build_bbox_around(&place, 2000.0).expect_err("Breitengrad");
+        let message = build_bbox_around(&place, 2000.0).expect_err("latitude");
         assert!(message.contains("85,0511"));
     }
 
@@ -742,7 +782,7 @@ mod tests {
             true,
             None,
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
         assert_eq!(input.place_name, "Berlin, Deutschland");
         assert_eq!(input.width_mm, 200.0);
@@ -765,9 +805,9 @@ mod tests {
             false,
             None,
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
-        // Nicht die rohe Nominatim-BBox, sondern ~2 km um das Zentrum.
+        // Not the raw Nominatim bbox, but ~2 km around the center.
         assert_ne!(input.bbox, place.bbox);
         let lat_span_m = (input.bbox.north - input.bbox.south) * 111_320.0;
         assert!((lat_span_m - 2000.0).abs() < 0.5);
@@ -787,7 +827,7 @@ mod tests {
         );
 
         assert_eq!(
-            result.expect_err("Fehler"),
+            result.expect_err("error"),
             "Bitte zuerst einen Ort auswählen.".to_string()
         );
     }
@@ -807,7 +847,7 @@ mod tests {
             None,
         );
 
-        assert!(result.expect_err("Fehler").contains("noch geladen"));
+        assert!(result.expect_err("error").contains("noch geladen"));
     }
 
     #[test]
@@ -825,7 +865,7 @@ mod tests {
             None,
         );
 
-        assert!(result.expect_err("Fehler").contains("keine gültige Zahl"));
+        assert!(result.expect_err("error").contains("keine gültige Zahl"));
     }
 
     #[test]
@@ -843,7 +883,7 @@ mod tests {
             None,
         );
 
-        assert!(result.expect_err("Fehler").contains("maximal 5000"));
+        assert!(result.expect_err("error").contains("maximal 5000"));
     }
 
     #[test]
@@ -863,7 +903,7 @@ mod tests {
 
         assert!(
             result
-                .expect_err("Fehler")
+                .expect_err("error")
                 .contains("mindestens einen Layer")
         );
     }
@@ -895,13 +935,13 @@ mod tests {
 
     #[test]
     fn given_place_when_building_text_block_lines_then_three_lines_with_ascii_coordinates() {
-        let place = sample_place(); // 52.52 N, 13.405 O
+        let place = sample_place(); // 52.52 N, 13.405 O (German north/east notation)
 
         let lines = text_block_lines(&place);
 
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0], "Berlin");
-        // ASCII-only: kein Grad-Zeichen (die Hershey-Schrift hat keins).
+        // ASCII-only: no degree sign (the Hershey font has none).
         assert_eq!(lines[1], "52.5200 N  13.4050 O");
         assert!(lines[1].is_ascii());
         assert!(!lines[1].contains('°'));
@@ -910,42 +950,42 @@ mod tests {
 
     #[test]
     fn given_empty_lines_when_building_text_layer_then_none() {
-        let canvas = build_canvas(&sample_bbox(), 200.0).expect("Canvas");
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
 
-        let layer = build_text_layer(&canvas, &[]).expect("kein Fehler");
+        let layer = build_text_layer(&canvas, &[]).expect("no error");
 
         assert!(layer.is_none());
     }
 
     #[test]
     fn given_canvas_width_when_reading_text_cap_height_then_proportional_and_clamped() {
-        // 2 % der Breite, begrenzt auf [1, 4] mm.
+        // 2 % of the width, clamped to [1, 4] mm.
         assert_eq!(
-            text_cap_height_mm(&build_canvas(&sample_bbox(), 100.0).expect("Canvas")),
+            text_cap_height_mm(&build_canvas(&sample_bbox(), 100.0).expect("canvas")),
             2.0
         );
         assert_eq!(
-            text_cap_height_mm(&build_canvas(&sample_bbox(), 200.0).expect("Canvas")),
+            text_cap_height_mm(&build_canvas(&sample_bbox(), 200.0).expect("canvas")),
             4.0
         );
         assert_eq!(
-            text_cap_height_mm(&build_canvas(&sample_bbox(), 300.0).expect("Canvas")),
+            text_cap_height_mm(&build_canvas(&sample_bbox(), 300.0).expect("canvas")),
             4.0
         );
         assert_eq!(
-            text_cap_height_mm(&build_canvas(&sample_bbox(), 40.0).expect("Canvas")),
+            text_cap_height_mm(&build_canvas(&sample_bbox(), 40.0).expect("canvas")),
             1.0
         );
     }
 
     #[test]
     fn given_lines_when_building_text_layer_then_text_layer_with_style_and_paths() {
-        let canvas = build_canvas(&sample_bbox(), 200.0).expect("Canvas");
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
         let lines = text_block_lines(&sample_place());
 
         let layer = build_text_layer(&canvas, &lines)
-            .expect("kein Fehler")
-            .expect("Text-Layer");
+            .expect("no error")
+            .expect("text layer");
 
         assert_eq!(layer.style.layer, Layer::Text);
         assert!(!layer.paths.is_empty());
@@ -954,22 +994,22 @@ mod tests {
 
     #[test]
     fn given_text_layer_when_reprojecting_then_all_points_inside_canvas() {
-        let canvas = build_canvas(&sample_bbox(), 200.0).expect("Canvas");
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
         let lines = text_block_lines(&sample_place());
         let layer = build_text_layer(&canvas, &lines)
-            .expect("kein Fehler")
-            .expect("Text-Layer");
+            .expect("no error")
+            .expect("text layer");
 
         for path in &layer.paths {
             for point in path {
                 let mm = canvas.project(*point);
                 assert!(
                     mm.x >= -0.01 && mm.x <= canvas.width_mm() + 0.01,
-                    "x außerhalb der Canvas: {mm:?}"
+                    "x outside the canvas: {mm:?}"
                 );
                 assert!(
                     mm.y >= -0.01 && mm.y <= canvas.height_mm() + 0.01,
-                    "y außerhalb der Canvas: {mm:?}"
+                    "y outside the canvas: {mm:?}"
                 );
             }
         }
@@ -988,11 +1028,84 @@ mod tests {
             true,
             &lines,
         )
-        .expect("Vorschau");
+        .expect("preview");
 
         assert!(preview.svg.contains("layer-text"));
-        // way_count zählt weiterhin nur Karten-Wege, nicht den Textblock.
+        // way_count still counts only map ways, not the text block.
         assert_eq!(preview.way_count, 2);
+    }
+
+    #[test]
+    fn given_no_map_ways_but_text_lines_when_building_preview_then_text_only_preview() {
+        let enabled = default_enabled_layers();
+        let lines = text_block_lines(&sample_place());
+        let empty_response = MapResponse { layers: Vec::new() };
+
+        let preview = build_preview(
+            &sample_bbox(),
+            200.0,
+            &empty_response,
+            &enabled,
+            true,
+            &lines,
+        )
+        .expect("text-only preview is renderable");
+
+        assert!(preview.svg.contains("layer-text"));
+        assert_eq!(preview.way_count, 0);
+    }
+
+    #[test]
+    fn given_nothing_renderable_when_building_preview_then_actionable_error() {
+        let enabled = default_enabled_layers();
+        let empty_response = MapResponse { layers: Vec::new() };
+
+        let result = build_preview(&sample_bbox(), 200.0, &empty_response, &enabled, true, &[]);
+
+        let message = result.expect_err("nothing renderable must be an error");
+        assert!(message.contains("Keine Daten"));
+    }
+
+    #[test]
+    fn given_no_map_ways_but_text_lines_when_assembling_layers_then_text_only() {
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
+        let enabled = default_enabled_layers();
+        let lines = text_block_lines(&sample_place());
+        let empty_response = MapResponse { layers: Vec::new() };
+
+        let layers = assemble_layers(&canvas, &empty_response, &enabled, &lines)
+            .expect("text-only is allowed");
+
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].style.layer, Layer::Text);
+        assert!(!layers[0].paths.is_empty());
+    }
+
+    #[test]
+    fn given_no_map_ways_and_no_text_when_assembling_layers_then_actionable_error() {
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
+        let enabled = default_enabled_layers();
+        let empty_response = MapResponse { layers: Vec::new() };
+
+        let message = match assemble_layers(&canvas, &empty_response, &enabled, &[]) {
+            Err(message) => message,
+            Ok(_) => panic!("nothing renderable must be an error"),
+        };
+
+        assert!(message.contains("Keine Daten"));
+    }
+
+    #[test]
+    fn given_map_ways_and_text_when_assembling_layers_then_map_layers_plus_text() {
+        let canvas = build_canvas(&sample_bbox(), 200.0).expect("canvas");
+        let enabled = default_enabled_layers();
+        let lines = text_block_lines(&sample_place());
+
+        let layers = assemble_layers(&canvas, &sample_response(), &enabled, &lines)
+            .expect("map ways plus text");
+
+        assert_eq!(layers.len(), 3);
+        assert_eq!(layers[2].style.layer, Layer::Text);
     }
 
     #[test]
@@ -1009,7 +1122,7 @@ mod tests {
             true,
             None,
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
         assert_eq!(input.text_lines, text_block_lines(&place));
     }
@@ -1028,40 +1141,48 @@ mod tests {
             false,
             None,
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
         assert!(input.text_lines.is_empty());
     }
 
     #[test]
     fn given_empty_select_value_when_parsing_material_id_then_none() {
-        assert_eq!(parse_material_id(""), None);
-        assert_eq!(parse_material_id("   "), None);
+        assert_eq!(parse_material_id(""), Ok(None));
+        assert_eq!(parse_material_id("   "), Ok(None));
     }
 
     #[test]
     fn given_numeric_select_value_when_parsing_material_id_then_id() {
-        assert_eq!(parse_material_id("1"), Some(1));
-        assert_eq!(parse_material_id("174"), Some(174));
+        assert_eq!(parse_material_id("1"), Ok(Some(1)));
+        assert_eq!(parse_material_id("174"), Ok(Some(174)));
     }
 
     #[test]
-    fn given_garbage_select_value_when_parsing_material_id_then_none() {
-        assert_eq!(parse_material_id("abc"), None);
-        assert_eq!(parse_material_id("-1"), None);
-        assert_eq!(parse_material_id("1.5"), None);
+    fn given_garbage_select_value_when_parsing_material_id_then_actionable_error() {
+        for raw in ["abc", "-1", "1.5"] {
+            let message = parse_material_id(raw).expect_err("garbage must not parse silently");
+            assert!(
+                message.contains(raw),
+                "message should name the rejected input: {message}"
+            );
+            assert!(
+                message.contains("Material"),
+                "message should be actionable German UI copy: {message}"
+            );
+        }
     }
 
     #[test]
     fn given_material_when_building_option_label_then_german_name_and_thickness() {
-        let basswood = find_material(1).expect("Basswood im Katalog");
+        let basswood = find_material(1).expect("basswood in catalog");
         assert_eq!(
             material_option_label(&basswood),
             "3mm Lindensperrholz · 3 mm"
         );
 
-        // 0,2 mm mit deutschem Dezimalkomma, ganze Millimeter ohne Nachkommastelle.
-        let business_card = find_material(985).expect("Business Card im Katalog");
+        // 0.2 mm with German decimal comma, whole millimeters without decimals.
+        let business_card = find_material(985).expect("business card in catalog");
         assert_eq!(
             material_option_label(&business_card),
             "0,2 mm Aluminiumlegierung schwarz lackiert · 0,2 mm"
@@ -1070,14 +1191,14 @@ mod tests {
 
     #[test]
     fn given_no_material_id_when_resolving_then_none() {
-        assert_eq!(resolve_material(None).expect("auflösbar"), None);
+        assert_eq!(resolve_material(None).expect("resolvable"), None);
     }
 
     #[test]
     fn given_known_material_id_when_resolving_then_catalog_material() {
         let material = resolve_material(Some(1))
-            .expect("auflösbar")
-            .expect("Material");
+            .expect("resolvable")
+            .expect("material");
         assert_eq!(material.id, 1);
         assert_eq!(material.name_de, "3mm Lindensperrholz");
         assert_eq!(material.thickness_mm, 3.0);
@@ -1085,7 +1206,7 @@ mod tests {
 
     #[test]
     fn given_unknown_material_id_when_resolving_then_actionable_error() {
-        let message = resolve_material(Some(999_999)).expect_err("Fehler");
+        let message = resolve_material(Some(999_999)).expect_err("error");
         assert!(message.contains("999999"));
         assert!(message.contains("Material"));
     }
@@ -1104,9 +1225,9 @@ mod tests {
             false,
             Some(1),
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
-        let material = input.material.expect("Material");
+        let material = input.material.expect("material");
         assert_eq!(material.id, 1);
         assert_eq!(material.name_de, "3mm Lindensperrholz");
     }
@@ -1125,7 +1246,7 @@ mod tests {
             false,
             None,
         )
-        .expect("Export-Eingaben");
+        .expect("export input");
 
         assert!(input.material.is_none());
     }
@@ -1145,6 +1266,6 @@ mod tests {
             Some(999_999),
         );
 
-        assert!(result.expect_err("Fehler").contains("Material"));
+        assert!(result.expect_err("error").contains("Material"));
     }
 }

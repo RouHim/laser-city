@@ -1,8 +1,8 @@
-//! Clientseitiger Export über `laser-city-shared` (kein Export-Endpoint).
+//! Client-side export via `laser-city-shared` (no export endpoint).
 //!
-//! Erzeugt SVG, XCS bzw. XS aus den geladenen Kartendaten und stößt den
-//! Browser-Download an. Nur wasm32 lauffähig (js-sys für den Zeitstempel,
-//! web-sys für den Download).
+//! Produces SVG, XCS or XS from the loaded map data and triggers the
+//! browser download. wasm32 only (js-sys for the timestamp, web-sys for
+//! the download).
 
 use laser_city_shared::layer_paths::LayerPaths;
 use laser_city_shared::mm_canvas::MmCanvas;
@@ -11,12 +11,10 @@ use laser_city_shared::xcs_writer::{UuidIdSource, XcsOptions, generate_xcs};
 use laser_city_shared::xs_writer::generate_xs;
 
 use crate::download::{download_binary_file, download_text_file};
-use crate::model::{
-    ExportInput, build_canvas, build_layer_paths, build_text_layer, file_stem, geo_error_message,
-};
+use crate::model::{ExportInput, assemble_layers, build_canvas, file_stem, geo_error_message};
 
-/// Baut die XCS-Optionen aus den Export-Eingaben (rein, nativ testbar):
-/// Maschine M1 (10 W), Rahmen-Option und gewähltes Material.
+/// Builds the XCS options from the export input (pure, natively testable):
+/// machine M1 (10 W), frame option and chosen material.
 fn xcs_options(input: &ExportInput, created_ms: i64) -> XcsOptions {
     let mut options = XcsOptions::new("M1", 10, created_ms);
     options.show_frame = input.show_frame;
@@ -24,9 +22,9 @@ fn xcs_options(input: &ExportInput, created_ms: i64) -> XcsOptions {
     options
 }
 
-/// Exportiert die aktuellen Daten als SVG und lädt die Datei herunter.
+/// Exports the current data as SVG and downloads the file.
 ///
-/// Gibt den Dateinamen bei Erfolg zurück.
+/// Returns the file name on success.
 pub fn export_svg(input: &ExportInput) -> Result<String, String> {
     let canvas = build_canvas(&input.bbox, input.width_mm)?;
     let layers = exportable_layers(input, &canvas)?;
@@ -42,8 +40,8 @@ pub fn export_svg(input: &ExportInput) -> Result<String, String> {
     Ok(filename)
 }
 
-/// Exportiert die aktuellen Daten als XCS für die xTool M1 (10 W)
-/// und lädt die Datei herunter. Gibt den Dateinamen bei Erfolg zurück.
+/// Exports the current data as XCS for the xTool M1 (10 W) and downloads
+/// the file. Returns the file name on success.
 pub fn export_xcs(input: &ExportInput) -> Result<String, String> {
     let canvas = build_canvas(&input.bbox, input.width_mm)?;
     let layers = exportable_layers(input, &canvas)?;
@@ -59,9 +57,9 @@ pub fn export_xcs(input: &ExportInput) -> Result<String, String> {
     Ok(filename)
 }
 
-/// Exportiert die aktuellen Daten als .xs (xTool Studio >= 1.7,
-/// ZIP-Container) für die xTool M1 (10 W) und lädt die Datei herunter.
-/// Gibt den Dateinamen bei Erfolg zurück.
+/// Exports the current data as .xs (xTool Studio >= 1.7, ZIP container)
+/// for the xTool M1 (10 W) and downloads the file. Returns the file name
+/// on success.
 pub fn export_xs(input: &ExportInput) -> Result<String, String> {
     let canvas = build_canvas(&input.bbox, input.width_mm)?;
     let layers = exportable_layers(input, &canvas)?;
@@ -77,24 +75,11 @@ pub fn export_xs(input: &ExportInput) -> Result<String, String> {
     Ok(filename)
 }
 
-/// Layer-Pfade für den Export: nur aktivierte Layer, nur Layer mit
-/// verwertbaren Pfaden, plus der optionale Textblock. Fehler, wenn
-/// nichts übrig bleibt.
+/// Layer paths for the export. Delegates to [`assemble_layers`] so that
+/// preview and export share exactly one assembly rule (including the
+/// text-only case and the shared "no data" error).
 fn exportable_layers(input: &ExportInput, canvas: &MmCanvas) -> Result<Vec<LayerPaths>, String> {
-    let mut layers: Vec<LayerPaths> = build_layer_paths(&input.response, &input.enabled)
-        .into_iter()
-        .filter(|layer| !layer.paths.is_empty())
-        .collect();
-    if layers.is_empty() {
-        return Err(
-            "Keine Daten zum Exportieren: die gewählten Layer enthalten für diesen Ausschnitt keine Wege."
-                .to_string(),
-        );
-    }
-    if let Some(text_layer) = build_text_layer(canvas, &input.text_lines)? {
-        layers.push(text_layer);
-    }
-    Ok(layers)
+    assemble_layers(canvas, &input.response, &input.enabled, &input.text_lines)
 }
 
 #[cfg(test)]
@@ -145,9 +130,9 @@ mod tests {
             "Berlin".to_string(),
             "52.5200 N  13.4050 O".to_string(),
         ]);
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("Canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
 
-        let layers = exportable_layers(&input, &canvas).expect("Layer");
+        let layers = exportable_layers(&input, &canvas).expect("layer");
 
         let text_layers: Vec<_> = layers
             .iter()
@@ -160,9 +145,9 @@ mod tests {
     #[test]
     fn given_no_text_lines_when_collecting_exportable_layers_then_no_text_layer() {
         let input = sample_input(Vec::new());
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("Canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
 
-        let layers = exportable_layers(&input, &canvas).expect("Layer");
+        let layers = exportable_layers(&input, &canvas).expect("layer");
 
         assert!(!layers.iter().any(|layer| layer.style.layer == Layer::Text));
         assert!(!layers.is_empty());
@@ -172,14 +157,30 @@ mod tests {
     fn given_no_map_ways_when_collecting_exportable_layers_then_actionable_error() {
         let mut input = sample_input(Vec::new());
         input.response = MapResponse { layers: Vec::new() };
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("Canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
 
         let message = match exportable_layers(&input, &canvas) {
             Err(message) => message,
-            Ok(_) => panic!("erwartete einen Fehler"),
+            Ok(_) => panic!("expected an error"),
         };
 
         assert!(message.contains("Keine Daten zum Exportieren"));
+    }
+
+    #[test]
+    fn given_no_map_ways_but_text_lines_when_collecting_exportable_layers_then_text_only_allowed() {
+        let mut input = sample_input(vec![
+            "Berlin".to_string(),
+            "52.5200 N  13.4050 O".to_string(),
+        ]);
+        input.response = MapResponse { layers: Vec::new() };
+        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+
+        let layers = exportable_layers(&input, &canvas).expect("text-only export is allowed");
+
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].style.layer, Layer::Text);
+        assert!(!layers[0].paths.is_empty());
     }
 
     #[test]

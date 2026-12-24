@@ -35,9 +35,9 @@ impl LatLonBbox {
         })
     }
 
-    /// Baut einen quadratischen Ausschnitt um ein Zentrum (`lat`/`lon`)
-    /// mit Kantenlänge `span_m` in Metern. Die Längengrad-Spanne wird
-    /// durch cos(lat) korrigiert, damit beide Kanten in Metern gleich lang sind.
+    /// Builds a square excerpt around a center (`lat`/`lon`) with edge
+    /// length `span_m` in meters. The longitude span is corrected by
+    /// cos(lat) so that both edges are equally long in meters.
     pub fn around_center(lat: f64, lon: f64, span_m: f64) -> Result<Self, GeoError> {
         if !span_m.is_finite() || span_m <= 0.0 {
             return Err(GeoError::InvalidSpanM(span_m));
@@ -117,13 +117,13 @@ mod tests {
     fn given_center_and_span_when_building_around_center_then_bbox_is_centered() {
         let bbox = LatLonBbox::around_center(52.52, 13.405, 2000.0).expect("valid span");
 
-        // Zentrum bleibt Zentrum:
+        // The center stays the center:
         assert!(((bbox.south + bbox.north) / 2.0 - 52.52).abs() < 1e-9);
         assert!(((bbox.west + bbox.east) / 2.0 - 13.405).abs() < 1e-9);
-        // Süd/Nord-Spanne entspricht 2000 m (1 Grad lat ≈ 111320 m):
+        // South/north span equals 2000 m (1 degree lat ≈ 111320 m):
         let lat_span = bbox.north - bbox.south;
         assert!((lat_span - 2000.0 / 111_320.0).abs() < 1e-9);
-        // West/Ost ist weiter auseinander (cos(lat) < 1 auf 52°):
+        // West/east is further apart (cos(lat) < 1 at 52°):
         assert!(bbox.east - bbox.west > lat_span);
     }
 

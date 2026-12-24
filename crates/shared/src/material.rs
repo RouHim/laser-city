@@ -2,7 +2,7 @@
 //!
 //! The catalog is embedded at compile time from `m1_materials.json`
 //! (reduced from the xTool Studio catalog verified in
-//! `probe/REPORT-material-xcs.md`). Parsing happens on every call, like
+//! `docs/material-xcs-report.md`). Parsing happens on every call, like
 //! the embedded font in [`crate::hershey`]: no global state, wasm-safe.
 //!
 //! Format facts (verified against xTool Studio 36.2.0): `material: 0` is

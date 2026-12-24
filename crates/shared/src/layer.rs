@@ -248,8 +248,8 @@ mod tests {
 
     #[test]
     fn given_text_layer_when_reading_defaults_then_generated_layer_without_filter() {
-        // Text ist kein Karten-Layer: nicht in ALL, kein Filter, nicht
-        // default-aktiv, aber mit eigenem Slug/Farbe für die Export-Pipeline.
+        // Text is not a map layer: not in ALL, no filter, not enabled by
+        // default, but with its own slug/color for the export pipeline.
         assert!(!Layer::ALL.contains(&Layer::Text));
         assert_eq!(Layer::ALL.len(), 5);
         assert_eq!(Layer::Text.id_slug(), "text");

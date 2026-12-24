@@ -1,8 +1,8 @@
-/* laser-city — Apple Human Interface Guidelines (gepinnter Stil).
-   Richtung: native macOS-Anmutung. Inter (selbst gehostet, OFL) als
-   SF-Pro-Ersatz, echte Materials mit Blur über Ambient-Mesh,
-   Systempalette, gruppierte Listen, Large-Title-Hierarchie.
-   Light/Dark folgt dem System (prefers-color-scheme). */
+/* laser-city — Apple Human Interface Guidelines (pinned style).
+   Direction: native macOS feel. Inter (self-hosted, OFL) as the
+   SF Pro substitute, real materials with blur over an ambient mesh,
+   system palette, grouped lists, large-title hierarchy.
+   Light/dark follows the system (prefers-color-scheme). */
 
 @font-face {
   font-family: "Inter";
@@ -56,7 +56,7 @@
     --segment-thumb: #636366;
     --danger: #ff453a;
     --success: #30d158;
-    /* Die Vorschau bleibt "Papier": WYSIWYG zum Laser-Ergebnis. */
+    /* The preview stays "paper": WYSIWYG to the laser result. */
     --preview-surface: #f5f1e8;
     --preview-ink: #6e6e73;
     --preview-danger: #d70015;
@@ -93,8 +93,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Ambient-Mesh: macOS-Wallpaper-Art, damit die Materials sichtbar brechen.
-   Eine authored Motion: langsamer Drift (60 s), reduced-motion respektiert. */
+/* Ambient mesh: macOS wallpaper style so the materials visibly refract.
+   One authored motion: slow drift (60 s), respects reduced-motion. */
 body::before {
   content: "";
   position: fixed;
@@ -168,7 +168,7 @@ body::before {
   gap: 16px;
 }
 
-/* Material-Karten: transluzent, blur + saturate, Haarlinie, weicher Schatten. */
+/* Material cards: translucent, blur + saturate, hairline, soft shadow. */
 .card {
   background: var(--material);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
@@ -199,7 +199,7 @@ body::before {
   margin-top: 4px;
 }
 
-/* Formularelemente: systemFill, weicher Fokusring. */
+/* Form elements: systemFill, soft focus ring. */
 input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -232,8 +232,8 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 
-/* Select (Material-Picker) wie die Text-Inputs stylen; das Aufklapp-
-   Popup bleibt nativ (plattformgemäß, wie bei Apple-Pickern). */
+/* Style the select (material picker) like the text inputs; the dropdown
+   popup stays native (platform-conform, as with Apple pickers). */
 select {
   font: inherit;
   color: var(--text);
@@ -309,12 +309,22 @@ input:focus-visible {
   max-width: 120px;
 }
 
+/* Material picker row in the export card (hosts the rules that used to be
+   inline styles on the label and the select). */
+.material-row {
+  margin-bottom: 10px;
+}
+
+.material-select {
+  max-width: 100%;
+}
+
 .unit {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-/* Segmented Control: Track + schwebender Thumb (Apple-Stil). */
+/* Segmented control: track + floating thumb (Apple style). */
 .segmented {
   display: inline-flex;
   margin-top: 10px;
@@ -340,8 +350,8 @@ input:focus-visible {
   font-weight: 600;
 }
 
-/* Layer- und Checkbox-Zeilen: macOS-System-Settings-Anmutung
-   (runde Hover-Zeilen ohne harte Trennlinien). */
+/* Layer and checkbox rows: macOS system settings feel
+   (round hover rows without hard separators). */
 .layer-list {
   display: flex;
   flex-direction: column;
@@ -374,7 +384,7 @@ input:focus-visible {
   background-color: #ff0000;
 }
 
-/* Suchergebnisse: gruppierte Liste, Auswahl als Akzent-Tint. */
+/* Search results: grouped list, selection as accent tint. */
 .results {
   list-style: none;
   margin: 12px 0 0;
@@ -419,7 +429,7 @@ input:focus-visible {
   font-weight: 600;
 }
 
-/* Vorschau: sticky Karte, Papier-Fläche mit innenliegendem Schatten. */
+/* Preview: sticky card, paper surface with inner shadow. */
 .preview-card {
   position: sticky;
   top: 20px;
@@ -473,7 +483,7 @@ input:focus-visible {
   flex-wrap: wrap;
 }
 
-/* Hinweise, Fehler, Status */
+/* Hints, errors, status */
 .hint {
   display: flex;
   align-items: center;

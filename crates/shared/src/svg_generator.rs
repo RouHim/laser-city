@@ -32,8 +32,8 @@ pub fn generate_svg(canvas: &MmCanvas, layers: &[LayerPaths], options: &SvgOptio
     );
 
     for layer in layers {
-        // Pfade, die nach dem Clipping nichts Zeichnbares übrig haben,
-        // werden verworfen; ohne Rest entfällt auch die Gruppe.
+        // Paths with nothing drawable left after clipping are dropped;
+        // without any remainder the group is omitted as well.
         let clipped: Vec<String> = layer
             .paths
             .iter()

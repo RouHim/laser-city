@@ -36,7 +36,7 @@ use crate::mm_canvas::{MmCanvas, MmPoint};
 use std::fmt;
 
 /// Line spacing as a multiple of the cap height.
-const LINE_SPACING_FACTOR: f64 = 1.5;
+pub const LINE_SPACING_FACTOR: f64 = 1.5;
 /// Advance width of the fallback rectangle for unsupported characters.
 const FALLBACK_ADVANCE_RAW: f64 = 18.0;
 /// Horizontal distance of each umlaut dot from the glyph bbox center.
@@ -45,10 +45,6 @@ const UMLAUT_DOT_OFFSET_RAW: f64 = 3.0;
 const UMLAUT_DOT_GAP_RAW: f64 = 3.0;
 /// Length of an umlaut dot stroke.
 const UMLAUT_DOT_LENGTH_RAW: f64 = 3.0;
-/// Probe span in projected meters used to recover the canvas scale from
-/// [`MmCanvas::project`]. Large enough that differencing two project
-/// outputs stays accurate at web-mercator magnitudes (~1e7 m).
-const PROBE_SPAN_M: f64 = 65_536.0;
 
 /// Horizontal alignment of a text line against the origin x coordinate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,9 +81,9 @@ impl std::error::Error for TextPathError {}
 /// `origin` is the baseline anchor of the first line: with
 /// [`TextAlign::Left`] each line starts at `origin.x`, with
 /// [`TextAlign::Center`] each line is centered on `origin.x`. Further lines
-/// are placed below with a line spacing of 1.5 times the cap height.
-/// `cap_height_mm` is the height of capital letters in millimeters; all
-/// glyph geometry scales with it.
+/// are placed below with a line spacing of [`LINE_SPACING_FACTOR`] times the
+/// cap height. `cap_height_mm` is the height of capital letters in
+/// millimeters; all glyph geometry scales with it.
 ///
 /// The returned subpaths are in millimeters and can be mapped back into
 /// projected meters with [`mm_to_projected`] to flow through the export
@@ -147,29 +143,12 @@ pub fn render_text(
     Ok(subpaths)
 }
 
-/// Inverse of [`MmCanvas::project`]: maps a millimeter canvas point back
-/// into projected Web Mercator meters.
+/// Maps a millimeter canvas point back into projected Web Mercator meters.
 ///
-/// [`MmCanvas`] keeps its extent and scale private, so the affine
-/// projection is recovered from two support points of `project` itself:
-/// `project((0, 0))` = (-min_x * scale, max_y * scale) and the difference
-/// `project((span, 0))` - `project((0, 0))` = (span * scale, 0). The probe
-/// span is large (2^16 m) so that recovering the scale by differencing
-/// stays accurate at web-mercator magnitudes (~1e7 m); the remaining
-/// round-trip error is at nanometer scale, far below the micrometer
-/// precision of the export writers.
+/// Thin wrapper around [`MmCanvas::unproject`], kept so that call sites read
+/// in pipeline terms (mm canvas space → projected meters).
 pub fn mm_to_projected(canvas: &MmCanvas, point: MmPoint) -> ProjectedPoint {
-    let origin_mm = canvas.project(ProjectedPoint { x: 0.0, y: 0.0 });
-    let probe_mm = canvas.project(ProjectedPoint {
-        x: PROBE_SPAN_M,
-        y: 0.0,
-    });
-    let scale = (probe_mm.x - origin_mm.x) / PROBE_SPAN_M;
-    debug_assert!(scale > 0.0, "a valid canvas has a positive scale");
-    ProjectedPoint {
-        x: (point.x - origin_mm.x) / scale,
-        y: (origin_mm.y - point.y) / scale,
-    }
+    canvas.unproject(point)
 }
 
 /// The font used for rendering: the parsed Hershey glyph table plus the
@@ -710,7 +689,7 @@ mod tests {
             ])]
         );
 
-        // Any other unsupported character falls back the same way.
+        // Any other unsupported character uses the same fallback.
         let accented = render_text(&["é"], 21.0, origin(), TextAlign::Left).expect("render");
         assert_eq!(accented, rendered);
     }

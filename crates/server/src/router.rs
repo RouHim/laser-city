@@ -1,11 +1,11 @@
-//! Router: verdrahtet die HTTP-Endpoints gemäß API-Vertrag v1.
+//! Router: wires the HTTP endpoints per API contract v1.
 
 use crate::handlers::{AppState, geocode_handler, map_handler};
 use axum::Router;
 use axum::routing::{get, post};
 use std::sync::Arc;
 
-/// Baut den Router mit allen API-Routen.
+/// Builds the router with all API routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/geocode", get(geocode_handler))
@@ -13,7 +13,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-/// Baut die komplette App: API-Routen + eingebettetes Frontend.
+/// Builds the complete app: API routes + embedded frontend.
 pub fn build_app(state: Arc<AppState>) -> Router {
     build_router(state)
         .route("/", get(crate::static_files::serve_root))
@@ -21,7 +21,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
             "/assets/{*path}",
             get(crate::static_files::serve_asset_path),
         )
-        // trunk erzeugt standardmäßig Root-relative Asset-URLs → Fallback bedient sie.
+        // trunk generates root-relative asset URLs by default → the fallback serves them.
         .fallback(crate::static_files::serve_spa)
 }
 
@@ -336,7 +336,7 @@ mod tests {
             json["error"].as_str().unwrap(),
             "Breitengrad 89 liegt außerhalb des Web-Mercator-Bereichs (±85,0511°). Bitte einen anderen Ausschnitt wählen."
         );
-        // Upstream darf bei Validierungsfehler nicht kontaktiert werden:
+        // The upstream must not be contacted on validation errors:
         assert_eq!(*mock.map_calls.lock().unwrap(), 0);
     }
 
@@ -376,7 +376,7 @@ mod tests {
     async fn given_oversized_bbox_when_fetching_map_then_returns_bad_request_with_hint() {
         let mock = Arc::new(MockUpstream::new());
         let app = build_router(test_state(mock.clone()));
-        // Berlin-Stadt-BBox: ~44 km × ~54 km → über dem 5-km-Limit.
+        // Berlin city bbox: ~44 km × ~54 km → above the 5 km limit.
         let body = r#"{
             "bbox": { "south": 52.3, "west": 13.0, "north": 52.7, "east": 13.8 },
             "layers": ["roads"]
@@ -390,7 +390,7 @@ mod tests {
         assert!(message.contains("zu groß"));
         assert!(message.contains("5 km × 5 km"));
         assert!(message.contains("kleineren Ausschnitt"));
-        // Upstream darf bei Validierungsfehler nicht kontaktiert werden:
+        // The upstream must not be contacted on validation errors:
         assert_eq!(*mock.map_calls.lock().unwrap(), 0);
     }
 

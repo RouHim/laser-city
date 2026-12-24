@@ -105,8 +105,8 @@ pub fn generate_xcs(
             if path.len() < 2 {
                 continue;
             }
-            // Nach dem Clipping kann nichts Zeichnbares übrig sein;
-            // dann wird kein Display erzeugt.
+            // After clipping nothing drawable may remain;
+            // then no display is created.
             let Some(geometry) = LocalPathGeometry::new(canvas, path) else {
                 continue;
             };
@@ -151,7 +151,7 @@ pub fn generate_xcs(
         }
     });
 
-    // Material binding (verified in probe/REPORT-material-xcs.md against
+    // Material binding (verified in docs/material-xcs-report.md against
     // xTool Studio 36.2.0): `material: 0` is the "Unknown Material"
     // sentinel. A real material needs its numeric id and thickness in
     // LASER_PLANE plus a materialNameMap entry in customProjectData.
@@ -482,7 +482,7 @@ fn round_mm_point(point: MmPoint) -> MmPoint {
 }
 
 /// Converts a `#rrggbb` hex color to its integer representation.
-/// Falls back to 0 (black) for malformed input; color validation
+/// Defaults to 0 (black) for malformed input; color validation
 /// happens at the API boundary.
 fn hex_to_int(color: &str) -> u32 {
     let hex = color.trim_start_matches('#');
@@ -560,7 +560,7 @@ mod tests {
 
         let display = &value["canvas"][0]["displays"][0];
         assert_eq!(display["type"], "PATH");
-        // mm-Punkte: (64,32) und (128,0); lokal relativ zum BBox-Ursprung (64,0):
+        // mm points: (64,32) and (128,0); local relative to the bbox origin (64,0):
         assert_eq!(display["dPath"], "M 0 32 L 64 0");
         assert_eq!(display["graphicX"], 64.0);
         assert_eq!(display["graphicY"], 0.0);
@@ -632,7 +632,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let display = &value["canvas"][0]["displays"][0];
 
-        // 333 m * 0.1 = 33.300000000000004 ungerundet:
+        // 333 m * 0.1 = 33.300000000000004 unrounded:
         assert_eq!(display["graphicX"], 33.3);
         assert_eq!(display["graphicY"], 27.8);
         assert_eq!(display["dPath"], "M 0 11.1 L 33.3 0");
@@ -719,7 +719,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let display = &value["canvas"][0]["displays"][0];
 
-        // Geclippt auf [(0,32), (128,32)] mm; BBox-Ursprung (0,32).
+        // Clipped to [(0,32), (128,32)] mm; bbox origin (0,32).
         assert_eq!(display["dPath"], "M 0 0 L 128 0");
         assert_eq!(display["graphicX"], 0.0);
         assert_eq!(display["graphicY"], 32.0);
@@ -764,8 +764,8 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         let display = &value["canvas"][0]["displays"][0];
 
-        // Subpaths [(0,32),(64,32),(128,32)] und [(128,51.5),(0,51.5)];
-        // BBox-Ursprung (0,32), Höhe 19.5.
+        // Subpaths [(0,32),(64,32),(128,32)] and [(128,51.5),(0,51.5)];
+        // bbox origin (0,32), height 19.5.
         assert_eq!(display["dPath"], "M 0 0 L 64 0 L 128 0 M 128 19.5 L 0 19.5");
         assert_eq!(display["graphicX"], 0.0);
         assert_eq!(display["graphicY"], 32.0);

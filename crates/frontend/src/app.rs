@@ -1,4 +1,4 @@
-//! Root-Komponente: Zustand, Datenfluss und Layout der App.
+//! Root component: state, data flow and layout of the app.
 
 use laser_city_shared::layer::Layer;
 use leptos::prelude::*;
@@ -29,7 +29,7 @@ pub fn App() -> impl IntoView {
     let material_id = RwSignal::new(None::<u32>);
     let map_state = RwSignal::new(MapState::Idle);
 
-    // Kartendaten neu laden, wenn sich Ort, Ausschnitt oder Layer ändern.
+    // Reload map data when place, excerpt or layers change.
     Effect::new(move || {
         let current_place = place.get();
         let current_enabled = enabled.get();
@@ -42,8 +42,8 @@ pub fn App() -> impl IntoView {
             map_state.set(MapState::Idle);
             return;
         }
-        // Ungültige Span-Eingabe: nicht laden; die Preview-Memo zeigt
-        // die actionable Fehlermeldung an.
+        // Invalid span input: do not load; the preview memo shows the
+        // actionable error message.
         let Ok(span_value) = parse_span_m(&span_raw) else {
             map_state.set(MapState::Idle);
             return;
@@ -63,8 +63,8 @@ pub fn App() -> impl IntoView {
         map_state.set(MapState::Loading);
         spawn_local(async move {
             let result = api::fetch_map(bbox, layers).await;
-            // Veraltete Antworten verwerfen: nur anwenden, wenn die
-            // Auswahl (Ort, Ausschnitt, Layer) noch zur Anfrage passt.
+            // Discard stale responses: only apply them if the selection
+            // (place, excerpt, layers) still matches the request.
             let still_current = place.get().as_ref() == Some(&current_place)
                 && span_m.get() == span_raw
                 && enabled.get() == current_enabled;
@@ -78,7 +78,7 @@ pub fn App() -> impl IntoView {
         });
     });
 
-    // Live-Vorschau aus den aktuellen Einstellungen ableiten.
+    // Derive the live preview from the current settings.
     let preview = Memo::new(move |_| {
         let Some(current_place) = place.get() else {
             return PreviewState::Empty;

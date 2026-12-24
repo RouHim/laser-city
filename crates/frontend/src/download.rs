@@ -1,12 +1,12 @@
-//! Blob-Download im Browser (nur wasm32 lauffähig).
+//! Blob download in the browser (wasm32 only).
 //!
-//! Erzeugt aus einem String oder aus Bytes eine Datei, die über einen
-//! temporären `a[download]`-Klick heruntergeladen wird.
+//! Creates a file from a string or from bytes that is downloaded via a
+//! temporary `a[download]` click.
 
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, BlobPropertyBag, Document, HtmlAnchorElement, Url};
 
-/// Lässt den Browser `content` als Datei `filename` herunterladen.
+/// Lets the browser download `content` as the file `filename`.
 pub fn download_text_file(filename: &str, content: &str, mime_type: &str) -> Result<(), String> {
     let options = BlobPropertyBag::new();
     options.set_type(mime_type);
@@ -17,8 +17,8 @@ pub fn download_text_file(filename: &str, content: &str, mime_type: &str) -> Res
     download_blob(filename, &blob)
 }
 
-/// Lässt den Browser `content` als Binärdatei `filename` herunterladen
-/// (z. B. ein ZIP-Archiv wie die .xs-Datei).
+/// Lets the browser download `content` as the binary file `filename`
+/// (e.g. a ZIP archive like the .xs file).
 pub fn download_binary_file(filename: &str, content: &[u8], mime_type: &str) -> Result<(), String> {
     let options = BlobPropertyBag::new();
     options.set_type(mime_type);
@@ -30,8 +30,8 @@ pub fn download_binary_file(filename: &str, content: &[u8], mime_type: &str) -> 
     download_blob(filename, &blob)
 }
 
-/// Gemeinsamer Download-Ablauf für Text und Bytes: Object-URL aus dem
-/// Blob, temporärer Anchor-Klick, URL anschließend freigeben.
+/// Shared download flow for text and bytes: object URL from the blob,
+/// temporary anchor click, revoke the URL afterwards.
 fn download_blob(filename: &str, blob: &Blob) -> Result<(), String> {
     let document = browser_document()?;
     let url = Url::create_object_url_with_blob(blob)
@@ -39,7 +39,7 @@ fn download_blob(filename: &str, blob: &Blob) -> Result<(), String> {
 
     let result = trigger_download(&document, &url, filename);
 
-    // Object-URL unabhängig vom Ergebnis freigeben.
+    // Revoke the object URL regardless of the outcome.
     let _ = Url::revoke_object_url(&url);
     result
 }
@@ -60,8 +60,8 @@ fn trigger_download(document: &Document, url: &str, filename: &str) -> Result<()
     anchor.set_href(url);
     anchor.set_download(filename);
 
-    // Firefox benötigt den Link im Dokument, damit der Klick einen
-    // Download auslöst; danach wird er wieder entfernt.
+    // Firefox needs the link in the document for the click to trigger a
+    // download; it is removed again afterwards.
     let body = document
         .body()
         .ok_or_else(|| "Dokument ohne Body.".to_string())?;
