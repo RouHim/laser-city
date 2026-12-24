@@ -1,0 +1,13 @@
+services:
+  laser-city:
+    build:
+      context: .
+      dockerfile: Containerfile
+    ports:
+      - "8787:8787"
+    environment:
+      LASER_CITY_BIND: 0.0.0.0:8787
+      # Optional overrides (defaults work out of the box):
+      # LASER_CITY_OVERPASS_URL: https://z.overpass-api.de/api/interpreter
+      # LASER_CITY_NOMINATIM_URL: https://nominatim.openstreetmap.org
+    restart: unless-stopped

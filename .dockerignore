@@ -1,0 +1,14 @@
+/target
+.git
+.github
+.vibe
+.impeccable
+.tools
+/probe
+/docs
+/assets
+/node_modules
+crates/frontend/dist
+.dockerignore
+Containerfile
+compose.yaml
