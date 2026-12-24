@@ -39,7 +39,7 @@ Workflow: Ortssuche → Ausschnitt und Größe in mm → Layer togglen → Live-
 
 ## Brand Commitments
 
-Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL (Attribution im Export, siehe oben). Verbindliche Stilreferenz: Etsy-"Wood City"-Holzkarten (vom User genannt).
+Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL (Attribution im Export, siehe oben). Verbindliche Stilreferenz für die Export-Ergebnisse: Etsy-"Wood City"-Holzkarten (vom User genannt). **UI-Stil gepinnt** (User-Worte: "für den style folge einfach"): Apple Human Interface Guidelines — https://developer.apple.com/design/human-interface-guidelines/materials und https://developer.apple.com/design/ — inkl. Materials (Glas/Blur), System-Font-Space und Apple-Designsprache für die Web-UI.
 
 ## Evidence on Hand
 
