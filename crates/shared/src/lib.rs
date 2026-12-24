@@ -9,8 +9,10 @@
 pub mod bbox;
 pub mod error;
 pub mod extent;
+pub mod geometry;
 pub mod layer;
 pub mod mercator;
 pub mod mm_canvas;
 pub mod osm_model;
 pub mod overpass_query;
+pub mod svg_generator;

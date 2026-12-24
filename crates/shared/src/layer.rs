@@ -69,6 +69,17 @@ impl Layer {
         matches!(self, Self::Roads | Self::Water)
     }
 
+    /// Lowercase slug used for element ids, e.g. `layer-roads`.
+    pub fn id_slug(&self) -> &'static str {
+        match self {
+            Self::Roads => "roads",
+            Self::Water => "water",
+            Self::Buildings => "buildings",
+            Self::Parks => "parks",
+            Self::Railways => "railways",
+        }
+    }
+
     /// Overpass filters for this layer (ways only in v1), without the
     /// bounding-box suffix.
     pub fn overpass_filters(&self) -> &'static [&'static str] {
@@ -78,6 +89,31 @@ impl Layer {
             Self::Buildings => &["way[\"building\"]"],
             Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
             Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\""],
+        }
+    }
+}
+
+/// Style of the optional cut frame around the map.
+pub const CUT_FRAME_COLOR: &str = "#ff0000";
+pub const CUT_FRAME_STROKE_MM: f64 = 0.1;
+
+/// A layer together with its editable style (color, stroke, operation).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerStyle {
+    pub layer: Layer,
+    pub color: String,
+    pub stroke_mm: f64,
+    pub operation: LaserOperation,
+}
+
+impl LayerStyle {
+    /// Builds the default style for a layer.
+    pub fn defaults(layer: Layer) -> Self {
+        Self {
+            layer,
+            color: layer.color().to_string(),
+            stroke_mm: layer.default_stroke_mm(),
+            operation: layer.default_operation(),
         }
     }
 }
@@ -134,5 +170,21 @@ mod tests {
     fn given_roads_layer_when_reading_defaults_then_engrave_with_dark_color() {
         assert_eq!(Layer::Roads.default_operation(), LaserOperation::VectorEngrave);
         assert_eq!(Layer::Roads.color(), "#1a1a1a");
+    }
+
+    #[test]
+    fn given_layer_when_reading_id_slug_then_lowercase_name() {
+        assert_eq!(Layer::Roads.id_slug(), "roads");
+        assert_eq!(Layer::Railways.id_slug(), "railways");
+    }
+
+    #[test]
+    fn given_layer_when_building_default_style_then_matches_layer_defaults() {
+        let style = LayerStyle::defaults(Layer::Water);
+
+        assert_eq!(style.layer, Layer::Water);
+        assert_eq!(style.color, "#0066cc");
+        assert!((style.stroke_mm - 0.3).abs() < 1e-9);
+        assert_eq!(style.operation, LaserOperation::VectorEngrave);
     }
 }
