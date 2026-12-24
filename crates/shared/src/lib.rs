@@ -7,6 +7,8 @@
 
 pub mod bbox;
 pub mod clip;
+pub mod cutout_export;
+pub mod cutout_geometry;
 pub mod error;
 pub mod extent;
 pub mod geocoding;

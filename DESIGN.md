@@ -65,11 +65,12 @@ laser result. Overlay ink on paper is a fixed dark gray in both modes
 - Layer dots: 12px circles with `--dot-ring` inset ring (light/dark adapted so
   near-black road color stays visible on dark material).
 
-## Export colors (map layers, shared with the laser file)
+## Export colors (generated cutout sheets)
 
-Roads `#1a1a1a`, water `#0066cc`, buildings `#6d4c41`, parks `#2e7d32`,
-railways `#616161`, text `#000000`, cut frame `#ff0000` (0.1mm stroke).
-In XCS/XS one Studio layer per stroke color.
+The generated cut paths use `#ff0000` with a 0.1 mm stroke and `VectorCut`;
+the optional city name uses `#000000` and vector engraving. The top and
+backing are independent documents, so the backing contains only the cut
+layer. In XCS/XS one Studio layer is emitted per stroke color.
 
 ## Motion grammar
 
@@ -84,8 +85,10 @@ reduced-motion). No scattered section fades.
 - Wordmark **Laser City** chosen through impeccable live accept `68befadb`;
   the lowercase hyphenated rendering was rejected by the user.
 - Paper preview in dark mode: WYSIWYG beats dark-mode purity.
-- Text cap height proportional to canvas width (2%, clamped 1-4mm) so the
-  ODbL attribution fits every output width preset.
+- City-name cap height starts at 2% of canvas width (clamped 1–4 mm), then
+  uses measured ink bounds: long names shrink proportionally to the 1 mm
+  physical minimum; names that still do not fit, or need more than the 10 mm
+  frame maximum, are omitted with a preview warning instead of clipped.
 - Native `<select>` for the material picker (platform-standard control,
   Operate mode); popup stays native like Apple pickers. Flex containment with
   ellipsis was chosen through live accept `856b4ffc`.
@@ -99,3 +102,8 @@ agent configs; this document was written by the main agent from the built
 system instead of the documenter subagent. Surface briefs live in
 `.impeccable/surfaces/`; captures in `.impeccable/review/` are local runtime
 state and never committed.
+
+For the cutout extension, `impeccable shot` captured the initial desktop and
+mobile surfaces; CDP captures recorded the loaded map, responsive layouts and
+Studio imports after the WASM mount. `impeccable detect --json --changed`
+returned no findings after the UI edits.

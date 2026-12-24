@@ -5,34 +5,42 @@ primary_target: "crates/frontend/src/card_export.rs"
 related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/export.rs","crates/frontend/style.css"]
 ---
 
-# Surface Brief: Export-Karte (8 · Export) — Material-Picker
+# Surface Brief: Export-Karte (8 · Export) — physisches Zweiblatt-Set
 
-Scope: crates/frontend/src/card_export.rs und die zugehörigen Regeln in
-crates/frontend/style.css. Mode: Operate — bestehendes DOM, deutsche Copy,
-natives Select und Exportfunktion bleiben erhalten.
+Scope: crates/frontend/src/card_export.rs, app.rs, model.rs, export.rs und die
+zugehörigen Regeln in crates/frontend/style.css. Mode: Operate — bestehendes
+Apple-HIG-DOM, deutsche Copy und native Controls bleiben erhalten; die alte
+Gravur-Exportauswahl wird durch den freigegebenen Schnitt-Export ersetzt.
 
 ## Direction contract
 
-- **THESIS:** Die Export-Karte bleibt ein ruhiges macOS-artiges Werkzeug. Das
-  Material-Select soll lange Katalognamen ohne Overflow darstellen. Refused:
-  eigene Dropdown-Widgets, Icon-Decoration oder eine neue Farbwelt.
+- **THESIS:** Die Export-Karte macht das physische Ergebnis verständlich: eine
+  Oberseite mit Stegen, Inseln und Rahmen plus eine separate, nur schneidende
+  Rückseite. Refused: ein zweiter Gravurmodus, GPS-/ODbL-Text im Export,
+  eigene Dropdown-Widgets oder eine neue Farbwelt.
 - **OWN-WORLD:** Apple-HIG-Materialien, vorhandene Fill-/Separator-Tokens,
-  Inter, 9px Control-Radien und der bestehende width-row-Rhythmus. Das native
-  Select bleibt tastaturbedienbar und sein Popup plattformkonform.
-- **STORY:** Nutzer wählt optional ein Material und exportiert danach .xcs,
-  .xs oder SVG. Lange Materialnamen dürfen die Export-Section nicht verbreitern.
-- **FIRST VIEWPORT:** Label "Material" und Select stehen über den drei Export-
-  Buttons. Nach Live-Accept 856b4ffc bleibt die Zeile erhalten: Label flex-fixed,
-  Select `flex: 1 1 0`, `min-width: 0`, `width: 0`, `max-width: 100%` und
-  Ellipsis bei Overflow.
-- **FORM:** Gepinnte Apple-HIG-Richtung und ausdrücklicher User-Accept für
-  "Flex + Ellipsis"; keine neue World und kein Roll. seed: none (pinned).
+  Inter, 9px Control-Radien und der bestehende width-row-Rhythmus. Native
+  Selects und Buttons bleiben tastaturbedienbar; Warnungen nutzen die
+  vorhandene ruhige Inline-Status-Sprache statt neuer Overlays.
+- **STORY:** Nutzer stellt Steg- und Rahmenbreite ein, wählt optional den
+  Ortsnamen und das Oberseitenmaterial und lädt danach .xcs, .xs oder SVG als
+  Paar herunter. Die Rückseite ist fest als Wellpappe ID 1424 mit 1 mm
+  Randversatz ausgewiesen; Browser-Hinweise und Geometrie-Warnungen bleiben
+  vor dem Export sichtbar.
+- **FIRST VIEWPORT:** In der linken Kontrollspalte stehen die neuen Felder in
+  den Einstellungen über der Vorschau; in der Export-Karte stehen Material
+  und die drei Format-Buttons in der bisherigen Reihenfolge .xcs → .xs → SVG.
+  Erfolgsstatus nennt beide Dateinamen, Warnungen stehen als eigene Liste.
+- **FORM:** Gepinnte Apple-HIG-Richtung und ausdrücklicher User-Accept für den
+  Ersatz des bisherigen Modus; lokale Erweiterung ohne Roll.
+  seed: none (pinned).
 - **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
 
 ## Verification
 
-- Select und Label bleiben innerhalb der 380px-Kontrollspalte und ihrer Card.
-- Katalog mit 44 Optionen, Default "— kein Material —" und Disabled-Zustände
-  bleiben unverändert; keine Änderung an card_export.rs oder Exportlogik.
-- Mechanischer Accept scheiterte an Source-Markern; Variante 1 wurde manuell
-  aus der gelesenen Preview in style.css gemergt.
+- Preview und Export verwenden denselben `ExportInput` und dieselbe
+  Cutout-Geometrie; keine alte Textblock- oder Frame-Checkbox bleibt auswählbar.
+- Beide Downloads haben eigene Namen und MIME-Types; ein Fehler beim zweiten
+  Download wird nicht als vollständiger Erfolg dargestellt.
+- Desktop/mobile, Fehler-, Leer-, Lade- und Warnzustände werden gerendert und
+  gegen craft-floor.md geprüft; `.impeccable/review/` bleibt uncommitted.

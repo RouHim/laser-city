@@ -1,15 +1,26 @@
-//! Card "Settings": map excerpt (2), output width (3), layers (4),
-//! cut frame (5), text block (6).
+//! Card "Settings": map excerpt, output width, layers and physical cutout settings.
 
 use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
 use leptos::prelude::*;
 
-use crate::model::{MAX_SPAN_M, layer_label, parse_span_m, parse_width_mm};
+use crate::model::{
+    MAX_SPAN_M, layer_label, parse_frame_width_mm, parse_span_m, parse_web_width_mm, parse_width_mm,
+};
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
 const WIDTH_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
+const WEB_WIDTH_PRESETS: [f64; 3] = [0.8, 1.2, 2.0];
+const FRAME_WIDTH_PRESETS: [f64; 3] = [2.0, 3.0, 10.0];
+
+fn format_preset(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{}", value as i64)
+    } else {
+        value.to_string().replace('.', ",")
+    }
+}
 
 /// Numeric field with unit and preset buttons (segmented control).
 ///
@@ -44,9 +55,9 @@ fn NumberField(
                             class:active=move || {
                                 parse(&input.get()).is_ok_and(|value| value == preset)
                             }
-                            on:click=move |_| input.set(format!("{}", preset as i64))
+                            on:click=move |_| input.set(format_preset(preset))
                         >
-                            {format!("{} {}", preset as i64, unit)}
+                            {format!("{} {}", format_preset(preset), unit)}
                         </button>
                     }
                 })
@@ -60,8 +71,9 @@ pub fn SettingsCard(
     span_m: RwSignal<String>,
     width_input: RwSignal<String>,
     enabled: RwSignal<HashSet<Layer>>,
-    show_frame: RwSignal<bool>,
-    text_enabled: RwSignal<bool>,
+    web_width_input: RwSignal<String>,
+    frame_width_input: RwSignal<String>,
+    city_name_enabled: RwSignal<bool>,
 ) -> impl IntoView {
     view! {
         <section class="card">
@@ -123,31 +135,46 @@ pub fn SettingsCard(
                     }
                 />
             </div>
+            <p class="hint">
+                {"Linien werden zu stehenden Stegen; geschlossene Gebäude und Parks bleiben solide Inseln."}
+            </p>
 
-            <h3>{"5 · Schneiderahmen"}</h3>
+            <h3>{"5 · Schneidegeometrie"}</h3>
+            <NumberField
+                aria_label="Stegbreite in Millimetern"
+                unit="mm"
+                input=web_width_input
+                parse=parse_web_width_mm
+                presets=WEB_WIDTH_PRESETS
+            />
+            <p class="hint">{"Stegbreite von 0,8 bis 2,0 mm; Standard ist 1,2 mm."}</p>
+            <NumberField
+                aria_label="Rahmenbreite in Millimetern"
+                unit="mm"
+                input=frame_width_input
+                parse=parse_frame_width_mm
+                presets=FRAME_WIDTH_PRESETS
+            />
+            <p class="hint">
+                {"Rahmen direkt an der Schnittkante, 2 bis 10 mm. Für den Ortsnamen wird er bei Bedarf verbreitert."}
+            </p>
+
+            <h3>{"6 · Stadtname"}</h3>
             <label class="check-row">
                 <input
                     type="checkbox"
-                    prop:checked=move || show_frame.get()
-                    on:change=move |ev| show_frame.set(event_target_checked(&ev))
-                />
-                <span class="layer-dot frame-dot"></span>
-                <span>{"Roten Schnittrahmen um die Karte legen"}</span>
-            </label>
-
-            <h3>{"6 · Textblock"}</h3>
-            <label class="check-row">
-                <input
-                    type="checkbox"
-                    prop:checked=move || text_enabled.get()
-                    on:change=move |ev| text_enabled.set(event_target_checked(&ev))
+                    prop:checked=move || city_name_enabled.get()
+                    on:change=move |ev| city_name_enabled.set(event_target_checked(&ev))
                 />
                 <span
                     class="layer-dot"
                     style=format!("background-color: {}", Layer::Text.color())
                 ></span>
-                <span>{"Textblock mit Ortsname, Koordinaten und ODbL-Hinweis gravieren"}</span>
+                <span>{"Ortsnamen mittig im unteren Rahmen gravieren"}</span>
             </label>
+            <p class="hint">
+                {"Nur der kurze Ortsname; keine GPS-Daten und keine ODbL-Attribution im Export."}
+            </p>
         </section>
     }
 }

@@ -20,13 +20,13 @@ pub struct MapResponse {
     pub layers: Vec<LayerWays>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct LayerWays {
     pub layer: Layer,
     pub ways: Vec<WayDto>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct WayDto {
     pub id: u64,
     pub geometry: Vec<LatLon>,

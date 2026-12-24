@@ -1,4 +1,4 @@
-//! Card "8 · Export": .xcs, .xs and .svg download (generated client-side).
+//! Card "8 · Export": two-sheet .xcs, .xs and .svg downloads.
 
 use std::collections::HashSet;
 
@@ -7,13 +7,18 @@ use laser_city_shared::material::{XcsMaterial, m1_material_catalog};
 use leptos::prelude::*;
 
 use crate::dto::GeocodeResult;
-use crate::export;
+use crate::export::{self, CutoutExportFormat};
 use crate::model::{
-    ExportInput, ExportStatus, MapState, PreviewState, collect_export_input, material_option_label,
+    ExportStatus, MapState, PreviewState, collect_cutout_export_input, material_option_label,
     parse_material_id,
 };
 
-/// Runs an export and reports the result in the UI.
+const CATALOG_ERROR_MESSAGE: &str = concat!(
+    "Der Materialkatalog konnte nicht geladen werden. ",
+    "Bitte die Seite neu laden und es erneut versuchen."
+);
+
+/// Runs an export and reports both filenames or the actionable failure.
 #[allow(clippy::too_many_arguments)]
 fn handle_export(
     status: RwSignal<Option<ExportStatus>>,
@@ -22,25 +27,31 @@ fn handle_export(
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
-    show_frame: RwSignal<bool>,
-    text_enabled: RwSignal<bool>,
+    web_width_input: RwSignal<String>,
+    frame_width_input: RwSignal<String>,
+    city_name_enabled: RwSignal<bool>,
     material_id: RwSignal<Option<u32>>,
-    export_fn: fn(&ExportInput) -> Result<String, String>,
+    format: CutoutExportFormat,
 ) {
     status.set(None);
-    let result = collect_export_input(
+    let result = collect_cutout_export_input(
         place.get().as_ref(),
         &width_input.get(),
         &span_m.get(),
         &map_state.get(),
         &enabled.get(),
-        show_frame.get(),
-        text_enabled.get(),
+        &web_width_input.get(),
+        &frame_width_input.get(),
+        city_name_enabled.get(),
         material_id.get(),
     )
-    .and_then(|input| export_fn(&input));
+    .and_then(|input| export::export_cutout(&input, format));
     status.set(Some(match result {
-        Ok(filename) => ExportStatus::Success(filename),
+        Ok(pair) => ExportStatus::Success {
+            top_filename: pair.top.filename,
+            backing_filename: pair.backing.filename,
+            warnings: pair.warnings,
+        },
         Err(message) => ExportStatus::Error(message),
     }));
 }
@@ -52,8 +63,9 @@ pub fn ExportCard(
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
-    show_frame: RwSignal<bool>,
-    text_enabled: RwSignal<bool>,
+    web_width_input: RwSignal<String>,
+    frame_width_input: RwSignal<String>,
+    city_name_enabled: RwSignal<bool>,
     material_id: RwSignal<Option<u32>>,
     preview: Memo<PreviewState>,
 ) -> impl IntoView {
@@ -66,9 +78,7 @@ pub fn ExportCard(
     let catalog = m1_material_catalog();
     let catalog_error = catalog.as_ref().err().map(|error| {
         leptos::logging::error!("embedded material catalog is invalid: {error}");
-        "Der Materialkatalog konnte nicht geladen werden. \
-         Bitte die Seite neu laden und es erneut versuchen."
-            .to_string()
+        CATALOG_ERROR_MESSAGE.to_string()
     });
     let catalog_failed = catalog_error.is_some();
     let materials = catalog.unwrap_or_default();
@@ -81,10 +91,11 @@ pub fn ExportCard(
             width_input,
             map_state,
             enabled,
-            show_frame,
-            text_enabled,
+            web_width_input,
+            frame_width_input,
+            city_name_enabled,
             material_id,
-            export::export_xcs,
+            CutoutExportFormat::Xcs,
         );
     };
 
@@ -96,10 +107,11 @@ pub fn ExportCard(
             width_input,
             map_state,
             enabled,
-            show_frame,
-            text_enabled,
+            web_width_input,
+            frame_width_input,
+            city_name_enabled,
             material_id,
-            export::export_xs,
+            CutoutExportFormat::Xs,
         );
     };
 
@@ -111,10 +123,11 @@ pub fn ExportCard(
             width_input,
             map_state,
             enabled,
-            show_frame,
-            text_enabled,
+            web_width_input,
+            frame_width_input,
+            city_name_enabled,
             material_id,
-            export::export_svg,
+            CutoutExportFormat::Svg,
         );
     };
 
@@ -127,7 +140,7 @@ pub fn ExportCard(
                 })
             }}
             <label class="width-row material-row">
-                <span>{"Material"}</span>
+                <span>{"Material Oberseite"}</span>
                 <select
                     class="material-select"
                     prop:disabled=move || catalog_failed
@@ -144,7 +157,7 @@ pub fn ExportCard(
                         }
                     }
                 >
-                    <option value="">{"— kein Material —"}</option>
+                    <option value="">{"— Standard: 3 mm Lindensperrholz —"}</option>
                     <For
                         each=move || materials.clone()
                         key=|material: &XcsMaterial| material.id
@@ -163,6 +176,9 @@ pub fn ExportCard(
                     .get()
                     .map(|message| view! { <p class="error" role="alert">{message}</p> })
             }}
+            <p class="hint">
+                {"Oberseite standardmäßig ID 1 (3 mm Lindensperrholz). Rückseite fest: Wellpappe ID 1424, 3,5 mm, je Seite 1 mm kleiner."}
+            </p>
             <div class="export-row">
                 <button
                     type="button"
@@ -170,7 +186,7 @@ pub fn ExportCard(
                     prop:disabled=move || !matches!(preview.get(), PreviewState::Ready(_))
                     on:click=on_export_xcs
                 >
-                    {".xcs herunterladen"}
+                    {".xcs-Paar herunterladen"}
                 </button>
                 <button
                     type="button"
@@ -178,7 +194,7 @@ pub fn ExportCard(
                     prop:disabled=move || !matches!(preview.get(), PreviewState::Ready(_))
                     on:click=on_export_xs
                 >
-                    {".xs herunterladen"}
+                    {".xs-Paar herunterladen"}
                 </button>
                 <button
                     type="button"
@@ -186,19 +202,29 @@ pub fn ExportCard(
                     prop:disabled=move || !matches!(preview.get(), PreviewState::Ready(_))
                     on:click=on_export_svg
                 >
-                    {".svg herunterladen"}
+                    {".svg-Paar herunterladen"}
                 </button>
             </div>
             <p class="hint">
-                {"XCS ist für die xTool M1 (10 W) voreingestellt und lässt sich direkt in xTool Studio öffnen."}
+                {"XCS ist für die xTool M1 (10 W) voreingestellt. Der Browser kann nach der Erlaubnis für mehrere Downloads fragen; bitte beide Dateien zulassen."}
             </p>
             {move || {
                 export_status.get().map(|status| match status {
-                    ExportStatus::Success(filename) => {
+                    ExportStatus::Success {
+                        top_filename,
+                        backing_filename,
+                        warnings,
+                    } => {
                         view! {
-                            <p class="success" role="status">
-                                {format!("{filename} heruntergeladen.")}
-                            </p>
+                            <div class="export-result" role="status">
+                                <p class="success">
+                                    {format!("{top_filename} und {backing_filename} heruntergeladen.")}
+                                </p>
+                                {warnings
+                                    .into_iter()
+                                    .map(|warning| view! { <p class="warning">{warning}</p> })
+                                    .collect_view()}
+                            </div>
                         }
                             .into_any()
                     }
@@ -208,5 +234,18 @@ pub fn ExportCard(
                 })
             }}
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_catalog_failure_when_displaying_error_then_message_has_no_literal_backslash() {
+        assert_eq!(
+            CATALOG_ERROR_MESSAGE,
+            "Der Materialkatalog konnte nicht geladen werden. Bitte die Seite neu laden und es erneut versuchen."
+        );
     }
 }

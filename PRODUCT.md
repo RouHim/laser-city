@@ -24,22 +24,23 @@ Direkter .xcs/.xs-Export mit pro Layer vorbelegten Laser-Operationen. Bestehende
 
 ## Operating Context
 
-Workflow: Ortssuche → Ausschnitt und Größe in mm → Layer togglen → Live-Vorschau → Export → Import in xTool Studio → Holz → Laser. Stilreferenz (vom User als verbindlich genannt): Etsy-"Wood City"-Produkte — minimalistische Straßenkarten auf Holz-Quadraten, oft mit Stadtname und Koordinaten. ODbL-Attributionspflicht für OSM-Daten ("© OpenStreetMap contributors") wird über den optionalen Textblock im Export erfüllt.
+Workflow: Ortssuche → Ausschnitt und Größe in mm → Layer und physische Schneidegeometrie einstellen → Live-Vorschau → Zweiblatt-Export → Import in xTool Studio → Holz → Laser. Stilreferenz (vom User als verbindlich genannt): Etsy-"Wood City"-Produkte — minimalistische Straßenkarten auf Holz-Quadraten, oft mit Stadtname. Der freigegebene private Export enthält optional nur den Kurznamen, keine GPS-Daten und keine ODbL-Attribution; der HTML-Footer und die Resources weisen weiterhin auf OpenStreetMap/ODbL hin.
 
 ## Capabilities and Constraints
 
 - Fünf Layer (Straßen, Gewässer, Gebäude, Parks, Bahnlinien), einzeln schaltbar; Standard-Ansicht: nur Straßen + Wasser (minimalistischer Etsy-Look)
-- Textblock (Stadtname, Koordinaten, ODbL-Attribution) optional ein-/ausblendbar, als Pfade exportiert (importfest in xTool Studio)
-- Exportformate in dieser Reihenfolge: .xcs zuerst, dann .xs, dann SVG; mm-genau; Größe frei einstellbar plus Presets (10×10, 20×20, 30×30 cm)
-- Optional zuschaltbarer quadratischer Schneiderahmen; Laser-Operationen pro Layer vorbelegt (in der App umstellbar, in Studio überschreibbar)
+- Oberseite standardmäßig 3 mm Lindensperrholz (Material ID 1); separate, nur schneidende Rückseite aus Wellpappe (ID 1424, 3,5 mm), je Seite 1 mm kleiner
+- Lineare Layer werden zu Stegen (0,8–2,0 mm, Standard 1,2 mm); geschlossene Gebäude und Parks bleiben solide Inseln
+- Rahmen 2–10 mm (Standard 3 mm) direkt an der Schnittkante, ohne Schraffur oder Rahmen gravieren; Lücken bis 3 mm werden überbrückt, nicht erreichbare Komponenten mit Preview-Warnung weggelassen
+- Optionaler Stadtname ausschließlich als kurze Ortsbezeichnung mittig im unteren Rahmen; kein GPS und keine ODbL-Attribution in den privaten Exportdateien
+- Exportformate in dieser Reihenfolge: .xcs zuerst, dann .xs, dann SVG; jedes Format als eigenes Oberseiten-/Rückseitenpaar mit unterschiedlichen Dateinamen; mm-genau; Größe frei einstellbar plus Presets (10×10, 20×20, 30×30 cm)
 - Live-Vorschau rendert aus denselben Vektordaten wie der Export (WYSIWYG, kein Tile-Server)
 - Kein Login, keine Datenbank, lokaler Betrieb als ein Binary; Backend proxyt OSM-APIs mit In-Memory-Cache und Rate-Limit (Nominatim-Policy: Proxy + Caching Pflicht, max. 1 Anfrage/s pro Anwendung)
 - Technische Spec des Users: Rust only, wenige Crates (jeweils latest stable), alle statischen Dateien ins Binary eingebettet, RustTLS statt OpenSSL, `tracing` statt `println!`, kein `unwrap`/`expect` in Nicht-Test-Code, actionable Fehler in der UI, kleine fokussierte Dateien ohne tiefe Modul-Verschachtelung, SOLID, YAGNI, TDD/BDD, `cargo fmt` + `cargo clippy` Pflicht am Ende
-- Explizit unentschieden: konkrete Standard-Operation je Layer (Vorschlag folgt im Plan), Technik der Text-zu-Pfad-Wandlung (Single-Stroke-Schrift vs. eingebettete Open-Font)
 
 ## Brand Commitments
 
-Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL (Attribution im Export, siehe oben). Verbindliche Stilreferenz für die Export-Ergebnisse: Etsy-"Wood City"-Holzkarten (vom User genannt). **UI-Stil gepinnt** (User-Worte: "für den style folge einfach"): Apple Human Interface Guidelines — https://developer.apple.com/design/human-interface-guidelines/materials und https://developer.apple.com/design/ — inkl. Materials (Glas/Blur), System-Font-Space und Apple-Designsprache für die Web-UI.
+Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL; die Attribution bleibt im HTML-Footer und in den Resources erhalten, nicht im freigegebenen privaten Export. Verbindliche Stilreferenz für die Export-Ergebnisse: Etsy-"Wood City"-Holzkarten (vom User genannt). **UI-Stil gepinnt** (User-Worte: "für den style folge einfach"): Apple Human Interface Guidelines — https://developer.apple.com/design/human-interface-guidelines/materials und https://developer.apple.com/design/ — inkl. Materials (Glas/Blur), System-Font-Space und Apple-Designsprache für die Web-UI.
 
 ## Evidence on Hand
 

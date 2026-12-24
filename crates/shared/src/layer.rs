@@ -2,12 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The five map layers of laser-city, plus the optional text block.
+/// The five map layers of laser-city, plus generated export layers.
 ///
-/// `Text` is deliberately NOT part of [`Layer::ALL`]: it is not a map
-/// layer (no Overpass filter, no UI checkbox, never sent to the API),
-/// but a generated layer the frontend appends for the optional text
-/// block so it flows through the existing export pipeline unchanged.
+/// `Text` and `Cutout` are deliberately NOT part of [`Layer::ALL`]: they
+/// are not map layers (no Overpass filter, no UI checkbox, never sent to
+/// the API), but generated layers for engraving and physical cut paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layer {
@@ -17,6 +16,7 @@ pub enum Layer {
     Parks,
     Railways,
     Text,
+    Cutout,
 }
 
 /// Laser operation assigned to a layer or shape in the export.
@@ -77,17 +77,22 @@ impl Layer {
             Self::Parks => "#2e7d32",
             Self::Railways => "#616161",
             Self::Text => "#000000",
+            Self::Cutout => CUT_FRAME_COLOR,
         }
     }
 
     /// Default laser operation for this layer (editable in the app).
     pub fn default_operation(&self) -> LaserOperation {
-        LaserOperation::VectorEngrave
+        match self {
+            Self::Cutout => LaserOperation::VectorCut,
+            _ => LaserOperation::VectorEngrave,
+        }
     }
 
     /// Default stroke width in millimeters.
     pub fn default_stroke_mm(&self) -> f64 {
         match self {
+            Self::Cutout => CUT_FRAME_STROKE_MM,
             Self::Buildings => 0.2,
             _ => 0.3,
         }
@@ -107,6 +112,7 @@ impl Layer {
             Self::Parks => "parks",
             Self::Railways => "railways",
             Self::Text => "text",
+            Self::Cutout => "cutout",
         }
     }
 
@@ -118,8 +124,8 @@ impl Layer {
             Self::Water => &["way[\"natural\"=\"water\"]", "way[\"waterway\"]"],
             Self::Buildings => &["way[\"building\"]"],
             Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
-            Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\""],
-            Self::Text => &[],
+            Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\"]"],
+            Self::Text | Self::Cutout => &[],
         }
     }
 }

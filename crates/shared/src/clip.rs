@@ -118,11 +118,29 @@ pub fn clip_polyline(points: &[MmPoint], width: f64, height: f64) -> Vec<Vec<MmP
     subpaths
 }
 
+fn round_mm(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
+}
+
 /// Projects a path into millimeter canvas space and clips it to the
-/// canvas rectangle.
+/// canvas rectangle. Coordinates are rounded before clipping so an affine
+/// round trip cannot push an outer edge a few ulps outside the canvas.
 pub fn clip_path(canvas: &MmCanvas, path: &[ProjectedPoint]) -> Vec<Vec<MmPoint>> {
-    let points: Vec<MmPoint> = path.iter().map(|point| canvas.project(*point)).collect();
-    clip_polyline(&points, canvas.width_mm(), canvas.height_mm())
+    let points: Vec<MmPoint> = path
+        .iter()
+        .map(|point| {
+            let projected = canvas.project(*point);
+            MmPoint {
+                x: round_mm(projected.x),
+                y: round_mm(projected.y),
+            }
+        })
+        .collect();
+    clip_polyline(
+        &points,
+        round_mm(canvas.width_mm()),
+        round_mm(canvas.height_mm()),
+    )
 }
 
 #[cfg(test)]

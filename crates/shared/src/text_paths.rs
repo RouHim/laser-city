@@ -1,5 +1,6 @@
-//! Text-to-path geometry for the optional text block (city name,
-//! coordinates, ODbL attribution) as single-stroke engraving paths.
+//! Text-to-path geometry for city names and other labels as single-stroke
+//! engraving paths. The private cutout export adds only the optional city
+//! name; it does not add coordinates or attribution text.
 //!
 //! # Why single-stroke
 //!
@@ -16,7 +17,7 @@
 //! - The German umlauts ä ö ü Ä Ö Ü are composed: the base glyph plus two
 //!   short vertical dot strokes derived from the base glyph's bounding box.
 //! - ß and © are self-defined single-stroke glyphs (see `sharp_s_glyph`
-//!   and `copyright_glyph`); © lets the ODbL attribution render fully.
+//!   and `copyright_glyph`) for callers that need those characters.
 //! - Any other character renders as a fallback rectangle, so unsupported
 //!   input stays visible in the preview instead of disappearing silently.
 //!

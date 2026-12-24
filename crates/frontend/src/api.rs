@@ -7,6 +7,7 @@
 use gloo_net::http::{Request, Response};
 use laser_city_shared::layer::Layer;
 use serde::de::DeserializeOwned;
+use web_sys::AbortSignal;
 
 use crate::dto::{BboxDto, ErrorBody, GeocodeResult, MapRequest, MapResponse};
 
@@ -24,12 +25,19 @@ pub async fn geocode(query: &str) -> Result<Vec<GeocodeResult>, String> {
 }
 
 /// `POST /api/map` — map data for bounding box and layers.
-pub async fn fetch_map(bbox: BboxDto, layers: Vec<Layer>) -> Result<MapResponse, String> {
+pub async fn fetch_map(
+    bbox: BboxDto,
+    layers: Vec<Layer>,
+    abort_signal: Option<&AbortSignal>,
+) -> Result<MapResponse, String> {
     let body = MapRequest { bbox, layers };
-    let request = Request::post("/api/map").json(&body).map_err(|error| {
-        leptos::logging::error!("map request build failed: {error}");
-        "Anfrage konnte nicht erstellt werden. Bitte erneut versuchen.".to_string()
-    })?;
+    let request = Request::post("/api/map")
+        .abort_signal(abort_signal)
+        .json(&body)
+        .map_err(|error| {
+            leptos::logging::error!("map request build failed: {error}");
+            "Anfrage konnte nicht erstellt werden. Bitte erneut versuchen.".to_string()
+        })?;
     let response = request.send().await.map_err(|error| {
         leptos::logging::error!("map request failed: {error}");
         "Kartendaten nicht erreichbar. Läuft der Server?".to_string()

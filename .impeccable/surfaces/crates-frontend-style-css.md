@@ -2,13 +2,14 @@
 version: 1
 slug: "crates-frontend-style-css"
 primary_target: "crates/frontend/style.css"
-related_targets: ["crates/frontend/src/app.rs"]
+related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/card_settings.rs","crates/frontend/src/card_preview.rs","crates/frontend/src/card_export.rs"]
 ---
 
 # Surface Brief: laser-city Frontend
 
-Scope: crates/frontend (style.css, index.html, app.rs) — Optik nach Apple HIG,
-DOM/Funktion bleiben unverändert. Mode: Operate.
+Scope: crates/frontend (style.css, index.html, app.rs, settings/preview/export
+cards) — Optik nach Apple HIG, bestehendes DOM und Funktion bleiben erhalten,
+soweit der freigegebene Cutout-Workflow sie nicht ersetzt. Mode: Operate.
 Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
 → Light/Dark folgt dem System (prefers-color-scheme), beide voll ausgearbeitet.
 
@@ -24,14 +25,14 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
   (macOS System Settings), Pill-Segmented-Control, Large-Title-Hierarchie. Inter als selbst
   gehosteter SF-Pro-Ersatz (OFL, Variable Font) — Grund: gepinntes World verlangt SF-Metrics,
   SF Pro ist nicht redistributable, Inter ist der OFL-lizenzierte Standard-Match.
-- **STORY:** Ort suchen → Ausschnitt/Breite/Layer einstellen → optional Textblock und
-  Material wählen → Live-Vorschau auf "Papier" → .xcs/.xs/.svg exportieren. Alles in einem
+- **STORY:** Ort suchen → Ausschnitt/Breite/Layer und physische Steg-/Rahmenbreite
+  einstellen → optional Stadtname und Material wählen → Live-Vorschau der Schneidegeometrie
+  mit Warnungen → .xcs/.xs/.svg als Oberseiten-/Rückseitenpaar exportieren. Alles in einem
   Fenster; die Glas-Karten lassen den Arbeitsbereich als schwebende Ebene über dem Desktop
   spürbar werden.
-- **FIRST VIEWPORT:** Header nur mit Large Title (Subtitle durch manuellen UI-Apply entfernt); zweispaltig: links 380px-Kontrollspalte
+- **FIRST VIEWPORT:** Header nur mit Large Title; zweispaltig: links 380px-Kontrollspalte
   (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte
-  mit Papier-Fläche; Primary Action "Suchen" am Suchfeld. Die angezeigte Wortmarke ist nach
-  Live-Accept 68befadb **Laser City** (Title Case mit Leerzeichen), Inter 600, -0.015em,
+  mit Papier-Fläche. Die angezeigte Wortmarke bleibt **Laser City**, Inter 600, -0.015em,
   line-height 1.15, nowrap und text-wrap balance; Produkt- und Repository-Name bleibt laser-city.
 - **FORM:** Gepinnte Richtung, kein Roll. User-Worte: "für den style folge einfach:
   https://developer.apple.com/design/human-interface-guidelines/materials und
@@ -41,15 +42,14 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
 - **SIGNATURE MOVE:** Lebendige Materials — langsam driftender Ambient-Mesh (60s,
   prefers-reduced-motion respektiert), den die Glas-Karten sichtbar brechen; Mikro-Interaktion
   Button-active scale(0.97).
-- **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish
-  review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+- **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
 
 ## Harness-Hinweise (disclosed)
 
 - finish-reviewer/documenter-Agenten existieren in diesem Harness (Vibe) nicht →
   pragmatisches Selbst-Review gegen reference/craft-floor.md, DESIGN.md manuell am Ende.
 - `impeccable shot` feuert bei WASM-Apps vor dem Mount (nur CSS-Hintergrund im Bild);
-  Captures liefen deshalb über die CDP-Pipeline mit explizitem Wait (Light/Dark via
+  Captures laufen deshalb über die CDP-Pipeline mit explizitem Wait (Light/Dark via
   Emulation.setEmulatedMedia), Ablage in .impeccable/review/ (runtime state, nicht committed).
 - Detektor-Fund "overused-font: Inter" ist per begründeter Ignore-Regel in
   .impeccable/config.json entschärft: Gepinnter Apple-HIG-Brief verlangt SF-Metrics,
@@ -57,6 +57,4 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
   Pattern-Warning laut new-work.md/craft-floor.md).
 - Leptos rendert Komponenten zur Laufzeit; Live-Fallbacks erfolgen über separate
   HTML-Preview-Dateien unter .impeccable/live/. Der mechanische Accept konnte deren
-  Marker nicht auflösen; Accepts 68befadb und 856b4ffc wurden deshalb manuell in
-  app.rs/style.css gemergt. Der manuelle Applier lief inline, da dieser Harness
-  keinen dedikierten Applier-Agenten bereitstellt.
+  Marker nicht auflösen; frühere Accepts wurden deshalb manuell in app.rs/style.css gemergt.

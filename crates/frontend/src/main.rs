@@ -6,9 +6,11 @@ mod card_export;
 mod card_preview;
 mod card_search;
 mod card_settings;
+mod cutout_model;
 mod download;
 mod dto;
 mod export;
+mod map_request;
 mod model;
 
 fn main() {

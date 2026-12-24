@@ -62,6 +62,15 @@ mod tests {
     }
 
     #[test]
+    fn given_railways_layer_when_building_query_then_regex_filter_is_closed() {
+        let query = build_overpass_query(&berlin_bbox(), &[Layer::Railways])
+            .expect("railways layer selected");
+
+        let expected = "[out:json][timeout:25];\n(\n  way[\"railway\"~\"^(rail|light_rail|subway|tram)$\"](52.52,13.404,52.521,13.405);\n);\nout geom;";
+        assert_eq!(query, expected);
+    }
+
+    #[test]
     fn given_no_layers_when_building_query_then_returns_error() {
         let result = build_overpass_query(&berlin_bbox(), &[]);
 

@@ -110,12 +110,62 @@ mod tests {
         }
     }
 
-    fn test_state(mock: Arc<MockUpstream>) -> Arc<AppState> {
+    struct BlockingUpstream {
+        map_calls: Mutex<usize>,
+        started: tokio::sync::Notify,
+        released: Mutex<bool>,
+        release_signal: std::sync::Condvar,
+    }
+
+    impl BlockingUpstream {
+        fn new() -> Self {
+            Self {
+                map_calls: Mutex::new(0),
+                started: tokio::sync::Notify::new(),
+                released: Mutex::new(false),
+                release_signal: std::sync::Condvar::new(),
+            }
+        }
+
+        fn release(&self) {
+            *self.released.lock().unwrap() = true;
+            self.release_signal.notify_all();
+        }
+    }
+
+    impl Upstream for BlockingUpstream {
+        fn geocode(&self, _query: &str) -> Result<Vec<Place>, UpstreamError> {
+            Err(UpstreamError("not used in this test".to_string()))
+        }
+
+        fn fetch_layer(
+            &self,
+            _bbox: &LatLonBbox,
+            _layer: Layer,
+        ) -> Result<Vec<WayData>, UpstreamError> {
+            let call = {
+                let mut calls = self.map_calls.lock().unwrap();
+                *calls += 1;
+                *calls
+            };
+            if call == 1 {
+                self.started.notify_one();
+                let mut released = self.released.lock().unwrap();
+                while !*released {
+                    released = self.release_signal.wait(released).unwrap();
+                }
+            }
+            Ok(Vec::new())
+        }
+    }
+
+    fn test_state(mock: Arc<dyn Upstream>) -> Arc<AppState> {
         Arc::new(AppState {
             upstream: mock,
             cache: Arc::new(TtlCache::new(Duration::from_secs(60))),
             geocode_limiter: Arc::new(RateLimiter::new(Duration::from_secs(1))),
             map_limiter: Arc::new(RateLimiter::new(Duration::from_millis(500))),
+            map_upstream_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -270,6 +320,62 @@ mod tests {
 
         assert_eq!(first.status(), StatusCode::OK);
         assert_eq!(second.status(), StatusCode::OK);
+        assert_eq!(*mock.map_calls.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn given_cached_roads_when_adding_buildings_then_only_buildings_is_fetched() {
+        let mock = Arc::new(MockUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        let combined_body = r#"{
+            "bbox": { "south": 52.52, "west": 13.404, "north": 52.521, "east": 13.405 },
+            "layers": ["roads", "buildings"]
+        }"#;
+
+        let first = app
+            .clone()
+            .oneshot(post_map_request(VALID_MAP_BODY))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(510)).await;
+        let second = app.oneshot(post_map_request(combined_body)).await.unwrap();
+
+        assert_eq!(first.status(), StatusCode::OK);
+        assert_eq!(second.status(), StatusCode::OK);
+        let json: serde_json::Value = serde_json::from_str(&body_string(second).await).unwrap();
+        assert_eq!(json["layers"].as_array().unwrap().len(), 2);
+        assert_eq!(*mock.map_calls.lock().unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn given_overlapping_identical_requests_when_first_finishes_then_second_serves_from_cache()
+     {
+        let mock = Arc::new(BlockingUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        let first_app = app.clone();
+        let first = tokio::spawn(async move {
+            first_app
+                .oneshot(post_map_request(VALID_MAP_BODY))
+                .await
+                .unwrap()
+        });
+        mock.started.notified().await;
+
+        let second_app = app.clone();
+        let second = tokio::spawn(async move {
+            second_app
+                .oneshot(post_map_request(VALID_MAP_BODY))
+                .await
+                .unwrap()
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let second_finished_early = second.is_finished();
+        mock.release();
+
+        let (first, second) = tokio::join!(first, second);
+        assert!(!second_finished_early, "the second request should wait");
+        assert_eq!(first.unwrap().status(), StatusCode::OK);
+        assert_eq!(second.unwrap().status(), StatusCode::OK);
         assert_eq!(*mock.map_calls.lock().unwrap(), 1);
     }
 
