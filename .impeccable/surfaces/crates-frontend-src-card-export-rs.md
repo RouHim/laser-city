@@ -2,13 +2,6 @@
 version: 1
 slug: "crates-frontend-src-card-export-rs"
 primary_target: "crates/frontend/src/card_export.rs"
-related_targets: []
----
-
----
-version: 1
-slug: "crates-frontend-src-card-export-rs"
-primary_target: "crates/frontend/src/card_export.rs"
 related_targets: ["crates/frontend/src/app.rs", "crates/frontend/src/model.rs", "crates/frontend/src/export.rs", "crates/frontend/style.css"]
 ---
 

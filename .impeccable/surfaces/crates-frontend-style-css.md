@@ -23,9 +23,10 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
   (macOS System Settings), Pill-Segmented-Control, Large-Title-Hierarchie. Inter als selbst
   gehosteter SF-Pro-Ersatz (OFL, Variable Font) — Grund: gepinntes World verlangt SF-Metrics,
   SF Pro ist nicht redistributable, Inter ist der OFL-lizenzierte Standard-Match.
-- **STORY:** Ort suchen → Ausschnitt/Breite/Layer einstellen → Live-Vorschau auf "Papier" →
-  .xcs/.svg exportieren. Alles in einem Fenster; die Glas-Karten lassen den Arbeitsbereich
-  als schwebende Ebene über dem Desktop spürbar werden.
+- **STORY:** Ort suchen → Ausschnitt/Breite/Layer einstellen → optional Textblock und
+  Material wählen → Live-Vorschau auf "Papier" → .xcs/.xs/.svg exportieren. Alles in einem
+  Fenster; die Glas-Karten lassen den Arbeitsbereich als schwebende Ebene über dem Desktop
+  spürbar werden.
 - **FIRST VIEWPORT:** Header mit Large Title + Subtitle; zweispaltig: links 380px-Kontrollspalte
   (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte
   mit Papier-Fläche; Primary Action "Suchen" am Suchfeld.

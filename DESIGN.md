@@ -1,0 +1,92 @@
+# DESIGN.md — laser-city Frontend
+
+Design system of the laser-city web UI. Pinned world: **Apple Human Interface
+Guidelines** (user quote: "für den style folge einfach:
+https://developer.apple.com/design/human-interface-guidelines/materials und
+https://developer.apple.com/design/"). Mode: Operate. Light and dark follow the
+system (`prefers-color-scheme`). Source of truth for tokens: `crates/frontend/style.css`.
+
+## Typography
+
+- Face: **Inter Variable** (self-hosted `InterVariable.woff2`, OFL, embedded via
+  trunk `copy-file` + rust-embed). Rationale: the pinned world demands SF
+  metrics; SF Pro is not redistributable, Inter is the OFL-licensed standard
+  match. The detector rule `overused-font` is ignored with this justification
+  in `.impeccable/config.json` (pinned brief overrides pattern warnings).
+- Scale: Large Title `clamp(26px, 3.5vw, 32px)` / 700 / -0.022em; card title
+  19px / 650 / -0.015em; section label 12px / 600 / uppercase / 0.06em
+  (secondary); body 15px / 1.45; hints 13px; footer 12px.
+- Numerals: `font-variant-numeric: tabular-nums` on inputs, units, segments.
+
+## Color tokens
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `--accent` | `#007aff` | `#0a84ff` |
+| `--text` | `#1d1d1f` | `#f5f5f7` |
+| `--text-secondary` | `#6e6e73` | `#98989d` |
+| `--fill` / `--fill-hover` | `rgba(120,120,128,.12)` / `.2` | `.24` / `.36` |
+| `--material` (cards) | `rgba(255,255,255,.66)` | `rgba(28,28,30,.65)` |
+| `--material-edge` | `rgba(0,0,0,.06)` | `rgba(255,255,255,.09)` |
+| `--separator` | `rgba(60,60,67,.12)` | `rgba(84,84,88,.65)` |
+| `--danger` / `--success` | `#d70015` / `#248a3d` | `#ff453a` / `#30d158` |
+| `--preview-surface` (paper) | `#ffffff` | `#f5f1e8` |
+| `--mesh-base` | `#f5f5f7` | `#000000` |
+
+The preview stays light "paper" in both modes on purpose: WYSIWYG with the
+laser result. Overlay ink on paper is a fixed dark gray in both modes
+(contrast fix).
+
+## Materials and background
+
+- Cards: `backdrop-filter: blur(30px) saturate(180%)`, 1px `--material-edge`,
+  radius 16px, shadow `0 1px 2px rgba(0,0,0,.05), 0 12px 32px -8px rgba(0,0,0,.12)`
+  (dark: stronger).
+- Ambient mesh behind everything (`body::before`): four radial color blobs
+  (blue/purple/orange/green, low alpha) on `--mesh-base`; this is what the
+  glass refracts. Signature motion: 60s ease-in-out drift, disabled under
+  `prefers-reduced-motion`.
+
+## Components
+
+- Inputs/selects: `--fill` background, radius 9px, focus ring
+  `0 0 0 3.5px var(--focus-ring)`; placeholders secondary.
+- Buttons: primary filled accent (white text, 550), secondary `--fill`;
+  radius 9px; active `scale(0.97)` 0.1s; disabled opacity .4.
+- Segmented control: `--fill` track, 2px padding, thumb `--segment-thumb`
+  (`#ffffff` light / `#636366` dark) with small shadow, radius 7px.
+- Check rows / result rows: radius 8px, hover `--fill`, selected result
+  accent tint + accent text (macOS System Settings manner, no hard dividers).
+- Preview: sticky card; paper surface with inset hairline + soft inner shadow.
+- Layer dots: 12px circles with `--dot-ring` inset ring (light/dark adapted so
+  near-black road color stays visible on dark material).
+
+## Export colors (map layers, shared with the laser file)
+
+Roads `#1a1a1a`, water `#0066cc`, buildings `#6d4c41`, parks `#2e7d32`,
+railways `#616161`, text `#000000`, cut frame `#ff0000` (0.1mm stroke).
+In XCS/XS one Studio layer per stroke color.
+
+## Motion grammar
+
+One authored moment (mesh drift) plus micro-interactions: 0.15s background/
+box-shadow transitions, 0.1s button press. Spinner 0.8s (2s under
+reduced-motion). No scattered section fades.
+
+## Decisions log
+
+- Inter instead of SF Pro: licensing, see Typography. Detector ignore
+  justified in `.impeccable/config.json`.
+- Paper preview in dark mode: WYSIWYG beats dark-mode purity.
+- Text cap height proportional to canvas width (2%, clamped 1-4mm) so the
+  ODbL attribution fits every output width preset.
+- Native `<select>` for the material picker (platform-standard control,
+  Operate mode); popup stays native like Apple pickers.
+
+## Process notes (disclosed substitutions)
+
+The Vibe harness has no `impeccable-finish-reviewer`/`impeccable-documenter`
+agent configs; this document was written by the main agent from the built
+system instead of the documenter subagent. Surface briefs live in
+`.impeccable/surfaces/`; captures in `.impeccable/review/` are local runtime
+state and never committed.
