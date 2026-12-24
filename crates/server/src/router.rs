@@ -13,6 +13,13 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
+/// Baut die komplette App: API-Routen + eingebettetes Frontend.
+pub fn build_app(state: Arc<AppState>) -> Router {
+    build_router(state)
+        .route("/", get(crate::static_files::serve_root))
+        .route("/assets/{*path}", get(crate::static_files::serve_asset_path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

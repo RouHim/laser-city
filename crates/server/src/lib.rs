@@ -3,7 +3,9 @@
 
 pub mod api;
 pub mod cache;
+pub mod config;
 pub mod handlers;
 pub mod rate_limit;
 pub mod router;
+pub mod static_files;
 pub mod upstream;
