@@ -1069,7 +1069,7 @@ checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
 
 [[package]]
 name = "laser-city-frontend"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "console_error_panic_hook",
  "gloo-net 0.8.0",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "laser-city-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "laser-city-shared"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
