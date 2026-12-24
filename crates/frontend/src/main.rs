@@ -9,6 +9,7 @@ mod card_settings;
 mod download;
 mod dto;
 mod export;
+mod map_request;
 mod model;
 
 fn main() {

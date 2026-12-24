@@ -27,12 +27,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(AppState {
         upstream: Arc::new(UreqUpstream::new(
             &config.nominatim_url,
-            &config.overpass_url,
+            &config.overpass_mirrors,
             &config.user_agent,
         )),
         cache: Arc::new(TtlCache::new(Duration::from_secs(3600))),
         geocode_limiter: Arc::new(RateLimiter::new(Duration::from_secs(1))),
         map_limiter: Arc::new(RateLimiter::new(Duration::from_millis(500))),
+        map_upstream_lock: Arc::new(tokio::sync::Mutex::new(())),
     });
 
     let app = build_app(state);

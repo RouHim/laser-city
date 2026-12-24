@@ -14,6 +14,7 @@ use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use laser_city_shared::bbox::LatLonBbox;
+use laser_city_shared::layer::Layer;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub cache: Arc<TtlCache>,
     pub geocode_limiter: Arc<RateLimiter>,
     pub map_limiter: Arc<RateLimiter>,
+    pub map_upstream_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// GET /api/geocode?q=… → normalized places or error body.
@@ -130,37 +132,85 @@ pub async fn map_handler(
         );
     }
 
+    tracing::debug!(
+        bbox = %bbox.overpass_literal(),
+        layers = ?request.layers,
+        "Map request"
+    );
     let now = Instant::now();
-    let mut layer_slugs: Vec<&str> = request.layers.iter().map(|layer| layer.id_slug()).collect();
-    layer_slugs.sort_unstable();
-    let cache_key = format!("map:{}:{}", layer_slugs.join(","), bbox.overpass_literal());
-    if let Some(cached) = state.cache.get(&cache_key, now) {
-        return json_response(StatusCode::OK, cached);
+    let mut cached_layers = HashMap::new();
+    let mut needs_upstream = false;
+    for layer in &request.layers {
+        if let Some(layer_ways) = cached_layer(&state, &bbox, *layer, now) {
+            cached_layers.insert(*layer, layer_ways);
+        } else {
+            needs_upstream = true;
+        }
     }
-    if !state.map_limiter.check_and_record(now) {
-        return error_response(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Zu viele Kartenanfragen: bitte einen Moment warten und erneut versuchen.",
-        );
-    }
+
+    let map_guard = if needs_upstream {
+        let guard = state.map_upstream_lock.lock().await;
+        // Another request may have populated the cache while this request waited.
+        for layer in &request.layers {
+            if cached_layers.contains_key(layer) {
+                continue;
+            }
+            if let Some(layer_ways) = cached_layer(&state, &bbox, *layer, Instant::now()) {
+                cached_layers.insert(*layer, layer_ways);
+            }
+        }
+        needs_upstream = request
+            .layers
+            .iter()
+            .any(|layer| !cached_layers.contains_key(layer));
+        if needs_upstream && !state.map_limiter.check_and_record(Instant::now()) {
+            return error_response(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Zu viele Kartenanfragen: bitte einen Moment warten und erneut versuchen.",
+            );
+        }
+        Some(guard)
+    } else {
+        None
+    };
 
     let mut layers = Vec::new();
     for layer in &request.layers {
+        if let Some(cached) = cached_layers.remove(layer) {
+            layers.push(cached);
+            continue;
+        }
+
+        let cache_key = map_cache_key(&bbox, *layer);
         let upstream = state.upstream.clone();
         let layer_copy = *layer;
         let result =
             tokio::task::spawn_blocking(move || upstream.fetch_layer(&bbox, layer_copy)).await;
         match result {
-            Ok(Ok(ways)) => layers.push(LayerWays {
-                layer: *layer,
-                ways: ways
-                    .into_iter()
-                    .map(|way| WayDto {
-                        id: way.id,
-                        geometry: way.geometry,
-                    })
-                    .collect(),
-            }),
+            Ok(Ok(ways)) => {
+                let layer_ways = LayerWays {
+                    layer: *layer,
+                    ways: ways
+                        .into_iter()
+                        .map(|way| WayDto {
+                            id: way.id,
+                            geometry: way.geometry,
+                        })
+                        .collect(),
+                };
+                match serde_json::to_string(&layer_ways) {
+                    Ok(body) => state.cache.insert(cache_key, body, Instant::now()),
+                    Err(error) => {
+                        return error_response(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            &format!(
+                                "Interner Fehler: Die Antwort konnte nicht erstellt werden ({error}). Bitte erneut versuchen."
+                            ),
+                        );
+                    }
+                }
+                layers.push(layer_ways);
+            }
             Ok(Err(error)) => return error_response(StatusCode::BAD_GATEWAY, &error.to_string()),
             Err(error) => {
                 return error_response(
@@ -173,11 +223,9 @@ pub async fn map_handler(
         }
     }
 
+    drop(map_guard);
     match serde_json::to_string(&MapResponse { layers }) {
-        Ok(body) => {
-            state.cache.insert(cache_key, body.clone(), Instant::now());
-            json_response(StatusCode::OK, body)
-        }
+        Ok(body) => json_response(StatusCode::OK, body),
         Err(error) => error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             &format!(
@@ -185,6 +233,27 @@ pub async fn map_handler(
             ),
         ),
     }
+}
+
+fn cached_layer(
+    state: &AppState,
+    bbox: &LatLonBbox,
+    layer: Layer,
+    now: Instant,
+) -> Option<LayerWays> {
+    let cache_key = map_cache_key(bbox, layer);
+    let cached = state.cache.get(&cache_key, now)?;
+    match serde_json::from_str::<LayerWays>(&cached) {
+        Ok(layer_ways) => Some(layer_ways),
+        Err(error) => {
+            tracing::warn!(%error, "Ignoring invalid cached map layer");
+            None
+        }
+    }
+}
+
+fn map_cache_key(bbox: &LatLonBbox, layer: Layer) -> String {
+    format!("map:{}:{}", layer.id_slug(), bbox.overpass_literal())
 }
 
 fn json_response(status: StatusCode, body: String) -> Response {

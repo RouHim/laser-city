@@ -73,10 +73,12 @@ The server reads its configuration from environment variables:
 | --- | --- | --- | --- |
 | `LASER_CITY_BIND` | Address the server listens on | `127.0.0.1:8787` | `0.0.0.0:8787` |
 | `LASER_CITY_NOMINATIM_URL` | Base URL of the Nominatim search service | `https://nominatim.openstreetmap.org` | `https://nominatim.example.org` |
-| `LASER_CITY_OVERPASS_URL` | Overpass API endpoint for map data | `https://overpass-api.de/api/interpreter` | `https://z.overpass-api.de/api/interpreter` |
+| `LASER_CITY_OVERPASS_URL` | Comma-separated Overpass mirrors in priority order | `https://overpass.private.coffee/api/interpreter,https://overpass-api.de/api/interpreter` | `https://overpass.private.coffee/api/interpreter,https://z.overpass-api.de/api/interpreter` |
 | `LASER_CITY_USER_AGENT` | User-Agent sent to the map services | `laser-city/0.1 (local laser map generator)` | `my-map-app/1.0` |
 
-Set `LASER_CITY_OVERPASS_URL` to another Overpass instance when the default one is overloaded. Public instances rate-limit requests; the app caches responses and allows one geocoding request per second.
+The app retries a transient failure up to twice per mirror with 1 s and 2 s backoff and then fails over to the next configured mirror. HTTP error statuses fail over immediately instead of hammering an overloaded service. Map responses are cached per layer and bounding box, so enabling another layer only fetches the missing data. The frontend debounces selection changes for 500 ms and aborts stale browser requests. The backend serializes upstream map fetches and rechecks the cache after waiting, preventing overlapping checkbox changes from creating parallel mirror requests. Public instances can rate-limit requests; the app also allows one geocoding request per second.
+
+Regional mirrors must only be used for excerpts inside their coverage. For example, Dresel covers Europe and BBBike covers Berlin/Brandenburg; outside their coverage they can return HTTP 200 with an empty `elements` array, which must not be mistaken for a successful global fallback.
 
 ## Limitations
 
@@ -84,7 +86,7 @@ Set `LASER_CITY_OVERPASS_URL` to another Overpass instance when the default one 
 - .xcs is the legacy format. xTool Studio 1.7+ opens it but shows a legacy banner and saves as .xs. Use .xs for current Studio versions.
 - The material catalog covers the xTool M1. Other machines show "Unknown Material" until their catalog is added.
 - The text block is engraved over the map area at the bottom. There is no separate text plate.
-- Public Overpass instances can be overloaded (HTTP 502 or 504). The app shows the error; retry or point `LASER_CITY_OVERPASS_URL` at another instance.
+- Public Overpass instances can be overloaded (HTTP 502 or 504) or occasionally return an error page with HTTP 200. The app detects these responses, retries transient failures and fails over. If every configured mirror fails, it shows an actionable error; add another instance to `LASER_CITY_OVERPASS_URL` as a further fallback.
 
 ## Resources
 

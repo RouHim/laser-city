@@ -118,7 +118,7 @@ impl Layer {
             Self::Water => &["way[\"natural\"=\"water\"]", "way[\"waterway\"]"],
             Self::Buildings => &["way[\"building\"]"],
             Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
-            Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\""],
+            Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\"]"],
             Self::Text => &[],
         }
     }

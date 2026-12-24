@@ -1,8 +1,12 @@
 //! Root component: state, data flow and layout of the app.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use laser_city_shared::layer::Layer;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use web_sys::AbortController;
 
 use crate::api;
 use crate::card_export::ExportCard;
@@ -10,6 +14,7 @@ use crate::card_preview::PreviewCard;
 use crate::card_search::SearchCard;
 use crate::card_settings::SettingsCard;
 use crate::dto::GeocodeResult;
+use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
     MapState, PreviewState, SearchState, build_bbox_around, build_preview, default_enabled_layers,
     parse_span_m, parse_width_mm, text_block_lines,
@@ -28,9 +33,16 @@ pub fn App() -> impl IntoView {
     let text_enabled = RwSignal::new(true);
     let material_id = RwSignal::new(None::<u32>);
     let map_state = RwSignal::new(MapState::Idle);
+    let request_gate = Rc::new(RequestGate::default());
+    let active_request = Rc::new(RefCell::new(None::<AbortController>));
 
     // Reload map data when place, excerpt or layers change.
     Effect::new(move || {
+        let request_id = request_gate.next();
+        if let Some(previous) = active_request.borrow_mut().take() {
+            previous.abort();
+        }
+
         let current_place = place.get();
         let current_enabled = enabled.get();
         let span_raw = span_m.get();
@@ -61,8 +73,45 @@ pub fn App() -> impl IntoView {
             .filter(|layer| current_enabled.contains(layer))
             .collect();
         map_state.set(MapState::Loading);
+
+        let controller = match AbortController::new() {
+            Ok(controller) => controller,
+            Err(error) => {
+                leptos::logging::error!("map abort controller failed: {error:?}");
+                map_state.set(MapState::Error(
+                    "Die Kartenanfrage konnte nicht gestartet werden. Bitte erneut versuchen."
+                        .to_string(),
+                ));
+                return;
+            }
+        };
+        active_request.borrow_mut().replace(controller.clone());
+        let gate_for_request = request_gate.clone();
+        let active_for_request = active_request.clone();
+
         spawn_local(async move {
-            let result = api::fetch_map(bbox, layers).await;
+            if let Err(error) = sleep(MAP_DEBOUNCE_MS).await {
+                if gate_for_request.is_current(request_id) {
+                    active_for_request.borrow_mut().take();
+                    leptos::logging::error!("map debounce failed: {error:?}");
+                    map_state.set(MapState::Error(
+                        "Die Kartenanfrage konnte nicht gestartet werden. Bitte erneut versuchen."
+                            .to_string(),
+                    ));
+                }
+                return;
+            }
+            if !gate_for_request.is_current(request_id) {
+                return;
+            }
+
+            let signal = controller.signal();
+            let result = api::fetch_map(bbox, layers, Some(&signal)).await;
+            if !gate_for_request.is_current(request_id) {
+                return;
+            }
+            active_for_request.borrow_mut().take();
+
             // Discard stale responses: only apply them if the selection
             // (place, excerpt, layers) still matches the request.
             let still_current = place.get().as_ref() == Some(&current_place)
