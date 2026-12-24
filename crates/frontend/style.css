@@ -1,0 +1,419 @@
+/* laser-city — Apple Human Interface Guidelines (gepinnter Stil).
+   System-Font-Stack, transluzente Materialien, dezente Borders,
+   Ecken 10–14 px, Akzentblau #007aff, light/dark via prefers-color-scheme. */
+
+:root {
+  --accent: #007aff;
+  --accent-hover: #0071eb;
+  --text: #1d1d1f;
+  --text-secondary: #6e6e73;
+  --background: linear-gradient(160deg, #f5f5f7 0%, #e9e9ee 100%);
+  --material: rgba(255, 255, 255, 0.72);
+  --material-strong: rgba(255, 255, 255, 0.85);
+  --border: rgba(0, 0, 0, 0.08);
+  --fill: rgba(120, 120, 128, 0.12);
+  --fill-hover: rgba(120, 120, 128, 0.2);
+  --danger: #ff3b30;
+  --success: #248a3d;
+  --preview-surface: #ffffff;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f5f5f7;
+    --text-secondary: #98989d;
+    --background: linear-gradient(160deg, #1c1c1e 0%, #000000 100%);
+    --material: rgba(28, 28, 30, 0.72);
+    --material-strong: rgba(44, 44, 46, 0.85);
+    --border: rgba(255, 255, 255, 0.1);
+    --fill: rgba(120, 120, 128, 0.24);
+    --fill-hover: rgba(120, 120, 128, 0.36);
+    --danger: #ff453a;
+    --success: #30d158;
+    --preview-surface: #f5f1e8;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--background);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+}
+
+.app-header {
+  margin-bottom: 20px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Translucentes Material (Apple "Materials") */
+.card {
+  background: var(--material);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.card h3 {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.card h3:first-of-type {
+  margin-top: 4px;
+}
+
+/* Formularelemente */
+input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--fill);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="text"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.25);
+}
+
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 8px 16px;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+button.primary:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+
+button.secondary {
+  background: var(--fill);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+button.secondary:not(:disabled):hover {
+  background: var(--fill-hover);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.width-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.width-row input {
+  max-width: 120px;
+}
+
+.unit {
+  color: var(--text-secondary);
+}
+
+/* Segmented Control (Apple-Stil) */
+.segmented {
+  display: inline-flex;
+  margin-top: 10px;
+  padding: 2px;
+  gap: 2px;
+  background: var(--fill);
+  border-radius: 10px;
+}
+
+.segment {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 5px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.segment.active {
+  background: var(--material-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  font-weight: 600;
+}
+
+/* Layer- und Checkbox-Zeilen */
+.layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.check-row:hover {
+  background: var(--fill);
+}
+
+.layer-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.frame-dot {
+  background-color: #ff0000;
+}
+
+/* Suchergebnisse */
+.results {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.result-button {
+  width: 100%;
+  text-align: left;
+  background: var(--fill);
+  color: var(--text);
+  border-color: var(--border);
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+.result-button:hover {
+  background: var(--fill-hover);
+}
+
+.result-button.selected {
+  background: rgba(0, 122, 255, 0.12);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.selected-place {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.selected-place strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Vorschau */
+.preview-card {
+  position: sticky;
+  top: 20px;
+}
+
+.preview-frame {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--preview-surface);
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.preview-canvas {
+  width: 100%;
+  line-height: 0;
+}
+
+.preview-canvas svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.preview-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--preview-surface);
+}
+
+.preview-overlay .error {
+  color: var(--danger);
+}
+
+/* Export */
+.export-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Hinweise, Fehler, Status */
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.success {
+  margin: 10px 0 0;
+  color: var(--success);
+  font-size: 14px;
+}
+
+/* Spinner (CSS-only) */
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--fill-hover);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2s;
+  }
+}
+
+.app-footer {
+  margin-top: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
