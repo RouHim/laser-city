@@ -9,6 +9,7 @@
 pub mod bbox;
 pub mod error;
 pub mod extent;
+pub mod geocoding;
 pub mod geometry;
 pub mod layer;
 pub mod layer_paths;

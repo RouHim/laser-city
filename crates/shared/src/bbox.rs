@@ -4,9 +4,10 @@
 use crate::error::GeoError;
 use crate::extent::MapExtent;
 use crate::mercator::{WEB_MERCATOR_MAX_LATITUDE, project_web_mercator};
+use serde::{Deserialize, Serialize};
 
 /// A geographic bounding box in degrees.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct LatLonBbox {
     pub south: f64,
     pub west: f64,

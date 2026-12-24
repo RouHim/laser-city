@@ -1,12 +1,12 @@
 //! OSM/Overpass response model: deserializes Overpass JSON
 //! (`out geom;`) into ways with inline geometry.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 
 /// A geographic coordinate in degrees, as delivered by `out geom;`.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 pub struct LatLon {
     pub lat: f64,
     pub lon: f64,
