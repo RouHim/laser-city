@@ -483,6 +483,21 @@ input:focus-visible {
   color: var(--preview-danger);
 }
 
+.preview-meta {
+  margin-top: 10px;
+}
+
+.preview-meta .hint {
+  margin-top: 4px;
+}
+
+.warning {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* Export */
 .export-row {
   display: flex;

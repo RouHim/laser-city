@@ -1,21 +1,10 @@
 //! Blob download in the browser (wasm32 only).
 //!
-//! Creates a file from a string or from bytes that is downloaded via a
-//! temporary `a[download]` click.
+//! Creates a file from bytes that is downloaded via a temporary
+//! `a[download]` click. The cutout exporter calls this once per sheet.
 
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, BlobPropertyBag, Document, HtmlAnchorElement, Url};
-
-/// Lets the browser download `content` as the file `filename`.
-pub fn download_text_file(filename: &str, content: &str, mime_type: &str) -> Result<(), String> {
-    let options = BlobPropertyBag::new();
-    options.set_type(mime_type);
-    let parts = js_sys::Array::new();
-    parts.push(&wasm_bindgen::JsValue::from_str(content));
-    let blob = Blob::new_with_str_sequence_and_options(&parts, &options)
-        .map_err(|error| format!("Download konnte nicht erstellt werden: {error:?}"))?;
-    download_blob(filename, &blob)
-}
 
 /// Lets the browser download `content` as the binary file `filename`
 /// (e.g. a ZIP archive like the .xs file).

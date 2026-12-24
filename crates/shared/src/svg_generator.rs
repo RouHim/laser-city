@@ -1,7 +1,7 @@
 //! SVG generator: produces a millimeter-exact SVG (1 unit = 1 mm,
 //! Y pointing down) from projected layer paths.
 
-use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM};
+use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, Layer};
 use crate::mm_canvas::MmCanvas;
 use crate::path_data::{fmt_mm, path_data};
 
@@ -57,7 +57,11 @@ pub fn generate_svg(canvas: &MmCanvas, layers: &[LayerPaths], options: &SvgOptio
         svg.push_str("  </g>\n");
     }
 
-    if options.show_frame {
+    if options.show_frame
+        && !layers
+            .iter()
+            .any(|layer| layer.style.layer == Layer::Cutout)
+    {
         svg.push_str(&format!(
             "  <rect id=\"cut-frame\" x=\"0\" y=\"0\" width=\"{width}\" height=\"{height}\" stroke=\"{CUT_FRAME_COLOR}\" stroke-width=\"{}\" fill=\"none\"/>\n",
             fmt_mm(CUT_FRAME_STROKE_MM)
@@ -227,5 +231,41 @@ mod tests {
 
         assert!(svg.contains("stroke=\"#123456\""));
         assert!(svg.contains("stroke-width=\"0.5\""));
+    }
+
+    #[test]
+    fn given_closed_mm_ring_when_generating_svg_then_path_is_explicitly_closed() {
+        let canvas = sample_canvas();
+        let ring = [
+            crate::mm_canvas::MmPoint { x: 10.0, y: 10.0 },
+            crate::mm_canvas::MmPoint { x: 20.0, y: 10.0 },
+            crate::mm_canvas::MmPoint { x: 20.0, y: 20.0 },
+            crate::mm_canvas::MmPoint { x: 10.0, y: 20.0 },
+            crate::mm_canvas::MmPoint { x: 10.0, y: 10.0 },
+        ];
+        let layers = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![
+                ring.into_iter()
+                    .map(|point| canvas.unproject(point))
+                    .collect(),
+            ],
+        }];
+
+        let svg = generate_svg(&canvas, &layers, &SvgOptions { show_frame: false });
+
+        assert!(svg.contains("M 10 10 L 20 10 L 20 20 L 10 20 L 10 10 Z"));
+    }
+
+    #[test]
+    fn given_generated_cutout_layer_and_default_frame_option_when_generating_svg_then_no_duplicate_frame()
+     {
+        let mut layers = vec![single_road_layer()];
+        layers[0].style.layer = Layer::Cutout;
+
+        let svg = generate_svg(&sample_canvas(), &layers, &SvgOptions::default());
+
+        assert!(svg.contains("layer-cutout"));
+        assert!(!svg.contains("id=\"cut-frame\""));
     }
 }

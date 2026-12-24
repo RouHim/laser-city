@@ -1,4 +1,4 @@
-//! Card "7 · Preview": renders the generated SVG live (WYSIWYG to the export).
+//! Card "7 · Preview": renders the generated cutout SVG live (WYSIWYG to export).
 
 use leptos::prelude::*;
 
@@ -44,15 +44,29 @@ pub fn PreviewCard(preview: Memo<PreviewState>, svg: Memo<String>) -> impl IntoV
             </div>
             {move || match preview.get() {
                 PreviewState::Ready(data) => {
+                    let warnings = data.warnings.clone();
                     view! {
-                        <p class="hint">
-                            {format!(
-                                "{:.0} × {:.0} mm · {} Wege",
-                                data.width_mm,
-                                data.height_mm,
-                                data.way_count,
-                            )}
-                        </p>
+                        <div class="preview-meta">
+                            <p class="hint">
+                                {format!(
+                                    "{:.0} × {:.0} mm · {} Wege · Rahmen {:.1} mm · {} Brücken",
+                                    data.width_mm,
+                                    data.height_mm,
+                                    data.way_count,
+                                    data.frame_width_mm,
+                                    data.bridge_count,
+                                )}
+                            </p>
+                            <p class="hint">
+                                {"Oberseite und separate, nur schneidende Rückseite (je Seite 1 mm kleiner)."}
+                            </p>
+                            {warnings
+                                .into_iter()
+                                .map(|warning| view! {
+                                    <p class="warning" role="status">{warning}</p>
+                                })
+                                .collect_view()}
+                        </div>
                     }
                         .into_any()
                 }

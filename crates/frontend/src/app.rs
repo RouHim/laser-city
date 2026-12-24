@@ -13,11 +13,12 @@ use crate::card_export::ExportCard;
 use crate::card_preview::PreviewCard;
 use crate::card_search::SearchCard;
 use crate::card_settings::SettingsCard;
+use crate::cutout_model::build_cutout_preview;
 use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
-    MapState, PreviewState, SearchState, build_bbox_around, build_preview, default_enabled_layers,
-    parse_span_m, parse_width_mm, text_block_lines,
+    MapState, PreviewState, SearchState, build_bbox_around, collect_cutout_export_input,
+    default_enabled_layers, parse_frame_width_mm, parse_span_m, parse_web_width_mm, parse_width_mm,
 };
 
 #[component]
@@ -29,9 +30,10 @@ pub fn App() -> impl IntoView {
     let span_m = RwSignal::new("2000".to_string());
     let width_input = RwSignal::new("200".to_string());
     let enabled = RwSignal::new(default_enabled_layers());
-    let show_frame = RwSignal::new(true);
-    let text_enabled = RwSignal::new(true);
-    let material_id = RwSignal::new(None::<u32>);
+    let web_width_input = RwSignal::new("1.2".to_string());
+    let frame_width_input = RwSignal::new("3".to_string());
+    let city_name_enabled = RwSignal::new(true);
+    let material_id = RwSignal::new(Some(1));
     let map_state = RwSignal::new(MapState::Idle);
     let request_gate = Rc::new(RequestGate::default());
     let active_request = Rc::new(RefCell::new(None::<AbortController>));
@@ -127,23 +129,24 @@ pub fn App() -> impl IntoView {
         });
     });
 
-    // Derive the live preview from the current settings.
+    // Derive the live physical preview from the same input used for export.
     let preview = Memo::new(move |_| {
-        let Some(current_place) = place.get() else {
+        let current_place = place.get();
+        let Some(current_place) = current_place else {
             return PreviewState::Empty;
         };
-        let width_mm = match parse_width_mm(&width_input.get()) {
-            Ok(width_mm) => width_mm,
-            Err(message) => return PreviewState::Error(message),
-        };
-        let span_value = match parse_span_m(&span_m.get()) {
-            Ok(span_value) => span_value,
-            Err(message) => return PreviewState::Error(message),
-        };
-        let bbox = match build_bbox_around(&current_place, span_value) {
-            Ok(bbox) => bbox,
-            Err(message) => return PreviewState::Error(message),
-        };
+        if let Err(message) = parse_width_mm(&width_input.get()) {
+            return PreviewState::Error(message);
+        }
+        if let Err(message) = parse_span_m(&span_m.get()) {
+            return PreviewState::Error(message);
+        }
+        if let Err(message) = parse_web_width_mm(&web_width_input.get()) {
+            return PreviewState::Error(message);
+        }
+        if let Err(message) = parse_frame_width_mm(&frame_width_input.get()) {
+            return PreviewState::Error(message);
+        }
         let current_enabled = enabled.get();
         if current_enabled.is_empty() {
             return PreviewState::Error("Bitte mindestens einen Layer aktivieren.".to_string());
@@ -152,19 +155,18 @@ pub fn App() -> impl IntoView {
             MapState::Idle | MapState::Loading => PreviewState::Loading,
             MapState::Error(message) => PreviewState::Error(message),
             MapState::Ready(response) => {
-                let text_lines = if text_enabled.get() {
-                    text_block_lines(&current_place)
-                } else {
-                    Vec::new()
-                };
-                match build_preview(
-                    &bbox,
-                    width_mm,
-                    &response,
+                let input = collect_cutout_export_input(
+                    Some(&current_place),
+                    &width_input.get(),
+                    &span_m.get(),
+                    &MapState::Ready(response),
                     &current_enabled,
-                    show_frame.get(),
-                    &text_lines,
-                ) {
+                    &web_width_input.get(),
+                    &frame_width_input.get(),
+                    city_name_enabled.get(),
+                    material_id.get(),
+                );
+                match input.and_then(|input| build_cutout_preview(&input)) {
                     Ok(data) => PreviewState::Ready(data),
                     Err(message) => PreviewState::Error(message),
                 }
@@ -189,8 +191,9 @@ pub fn App() -> impl IntoView {
                         span_m=span_m
                         width_input=width_input
                         enabled=enabled
-                        show_frame=show_frame
-                        text_enabled=text_enabled
+                        web_width_input=web_width_input
+                        frame_width_input=frame_width_input
+                        city_name_enabled=city_name_enabled
                     />
                     <ExportCard
                         place=place
@@ -198,8 +201,9 @@ pub fn App() -> impl IntoView {
                         width_input=width_input
                         map_state=map_state
                         enabled=enabled
-                        show_frame=show_frame
-                        text_enabled=text_enabled
+                        web_width_input=web_width_input
+                        frame_width_input=frame_width_input
+                        city_name_enabled=city_name_enabled
                         material_id=material_id
                         preview=preview
                     />

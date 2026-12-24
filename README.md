@@ -16,20 +16,21 @@
 
 ## How it works
 
-laser-city fetches map data from OpenStreetMap for a place you search for. It projects the selected layers onto a millimeter canvas, clips every path to the cut frame and shows a live preview of exactly what gets exported. The export is an SVG or an xTool project file (.xcs or .xs) that xTool Studio opens directly, with the laser parameters and an optional material already bound.
+laser-city fetches map data from OpenStreetMap for a place you search for. It projects the selected layers onto a millimeter canvas, turns linear ways into physical webs and closed buildings/parks into solid islands, and builds the cut complement with a live preview of exactly what gets exported.
 
-An optional text block engraves the place name, the coordinates and the ODbL attribution as single-stroke paths at the bottom of the map.
+Every export contains two independent documents: a top sheet (default 3 mm linden plywood, material ID 1) and a cut-only backing sheet (corrugated cardboard, material ID 1424, 1 mm smaller per side). Linear layers become webs, short gaps are bridged, and unreachable components are reported in the preview. An optional city name is engraved in the lower frame; GPS data and ODbL text are not included in the private export files.
 
 ## Features
 
 - Search any place worldwide
 - Square map excerpt around the place center, 1000 to 5000 m per side
 - Five toggleable layers: roads, water, buildings, parks, railways
-- Optional red cut frame
-- Optional text block with place name, coordinates and ODbL attribution
-- Live preview in millimeters
-- Export as .xcs, .xs (xTool Studio 1.7+) or SVG
-- Material picker with the xTool M1 catalog
+- Adjustable 2–10 mm cut frame (3 mm default), with no hatch or frame engraving
+- Physical webs with adjustable 0.8–2.0 mm width (1.2 mm default)
+- Optional city name only, centered in the lower frame
+- Live preview with bridge, omitted-component and city-name warnings
+- Pair export as .xcs, .xs (xTool Studio 1.7+) or SVG, with distinct top/backing filenames
+- Top-material picker with the xTool M1 catalog and fixed corrugated-cardboard backing
 - Output width 100 to 300 mm
 - German UI, light and dark mode
 
@@ -85,7 +86,7 @@ Regional mirrors must only be used for excerpts inside their coverage. For examp
 - The map excerpt is limited to 5 km per side, and geocoding is limited to one request per second. Both protect the public map services.
 - .xcs is the legacy format. xTool Studio 1.7+ opens it but shows a legacy banner and saves as .xs. Use .xs for current Studio versions.
 - The material catalog covers the xTool M1. Other machines show "Unknown Material" until their catalog is added.
-- The text block is engraved over the map area at the bottom. There is no separate text plate.
+- SVG files use Studio's vector/image import and do not carry the XCS/XS material and operation profiles; check Cut/Score assignments before processing. Web stability, kerf and city-name legibility still require a real material test.
 - Public Overpass instances can be overloaded (HTTP 502 or 504) or occasionally return an error page with HTTP 200. The app detects these responses, retries transient failures and fails over. If every configured mirror fails, it shows an actionable error; add another instance to `LASER_CITY_OVERPASS_URL` as a further fallback.
 
 ## Resources

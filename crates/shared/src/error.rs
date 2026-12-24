@@ -11,12 +11,20 @@ pub enum GeoError {
     InvalidBoundingBox,
     /// The requested output width in millimeters is not positive and finite.
     InvalidWidthMm(f64),
+    /// A positive width is outside the supported physical range.
+    InvalidWidthRangeMm {
+        value: f64,
+        minimum: f64,
+        maximum: f64,
+    },
     /// No layers were selected for a query or export.
     NoLayersSelected,
     /// Serialization of an export document failed.
     ExportFailed(String),
     /// A map span in meters is not positive and finite.
     InvalidSpanM(f64),
+    /// The requested geometry exceeds the interactive calculation budget.
+    GeometryBudgetExceeded(&'static str),
 }
 
 impl fmt::Display for GeoError {
@@ -34,6 +42,14 @@ impl fmt::Display for GeoError {
                 f,
                 "width of {width} mm is invalid: must be a positive finite number"
             ),
+            Self::InvalidWidthRangeMm {
+                value,
+                minimum,
+                maximum,
+            } => write!(
+                f,
+                "width of {value} mm is outside the supported range {minimum}..={maximum} mm"
+            ),
             Self::NoLayersSelected => {
                 write!(f, "no layers selected: choose at least one layer")
             }
@@ -42,6 +58,9 @@ impl fmt::Display for GeoError {
                 f,
                 "span of {span} m is invalid: must be a positive finite number"
             ),
+            Self::GeometryBudgetExceeded(reason) => {
+                write!(f, "geometry budget exceeded: {reason}")
+            }
         }
     }
 }
@@ -65,6 +84,20 @@ mod tests {
         let message = GeoError::InvalidWidthMm(0.0).to_string();
 
         assert!(message.contains('0'));
+    }
+
+    #[test]
+    fn given_out_of_range_width_when_displaying_error_then_message_names_the_range() {
+        let message = GeoError::InvalidWidthRangeMm {
+            value: 0.5,
+            minimum: 0.8,
+            maximum: 2.0,
+        }
+        .to_string();
+
+        assert!(message.contains("0.5"));
+        assert!(message.contains("0.8"));
+        assert!(message.contains("2"));
     }
 
     #[test]

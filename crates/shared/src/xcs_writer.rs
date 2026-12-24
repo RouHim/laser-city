@@ -8,7 +8,7 @@
 
 use crate::clip::clip_polyline;
 use crate::error::GeoError;
-use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LaserOperation, LayerStyle};
+use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LaserOperation, Layer, LayerStyle};
 use crate::layer_paths::LayerPaths;
 use crate::material::XcsMaterial;
 use crate::mercator::ProjectedPoint;
@@ -126,7 +126,11 @@ pub fn generate_xcs(
         }
     }
 
-    if options.show_frame {
+    if options.show_frame
+        && !layers
+            .iter()
+            .any(|layer| layer.style.layer == Layer::Cutout)
+    {
         z_order += 1;
         let frame_id = ids.next_id();
         let order = layer_data.len() + 1;
@@ -250,6 +254,16 @@ struct LocalPathGeometry {
     min_y: f64,
     width: f64,
     height: f64,
+    closed: bool,
+}
+
+fn subpath_is_closed(subpath: &[MmPoint]) -> bool {
+    subpath
+        .first()
+        .zip(subpath.last())
+        .is_some_and(|(first, last)| {
+            (first.x - last.x).abs() < 1e-9 && (first.y - last.y).abs() < 1e-9
+        })
 }
 
 impl LocalPathGeometry {
@@ -261,10 +275,15 @@ impl LocalPathGeometry {
             .iter()
             .map(|point| round_mm_point(canvas.project(*point)))
             .collect();
-        let subpaths = clip_polyline(&points, canvas.width_mm(), canvas.height_mm());
+        let subpaths = clip_polyline(
+            &points,
+            round_mm(canvas.width_mm()),
+            round_mm(canvas.height_mm()),
+        );
         if subpaths.is_empty() {
             return None;
         }
+        let closed = subpaths.iter().all(|subpath| subpath_is_closed(subpath));
         let clipped: Vec<MmPoint> = subpaths
             .iter()
             .flatten()
@@ -297,6 +316,9 @@ impl LocalPathGeometry {
                 d_path.push(' ');
                 d_path.push_str(&fmt_mm(point.y - min_y));
             }
+            if subpath_is_closed(subpath) {
+                d_path.push_str(" Z");
+            }
         }
 
         Some(Self {
@@ -305,6 +327,7 @@ impl LocalPathGeometry {
             min_y,
             width: max_x - min_x,
             height: max_y - min_y,
+            closed,
         })
     }
 }
@@ -332,7 +355,7 @@ fn path_display(
         "offsetX": geometry.min_x,
         "offsetY": geometry.min_y,
         "lockRatio": true,
-        "isClosePath": false,
+        "isClosePath": geometry.closed,
         "zOrder": z_order,
         "groupTag": group_id,
         "layerTag": style.color.clone(),
@@ -851,5 +874,52 @@ mod tests {
         assert_eq!(laser_plane["diameter"], json!(38.0));
         // round(38 * pi * 10) / 10 = 119.4, as xTool Studio writes it.
         assert_eq!(laser_plane["perimeter"], json!(119.4));
+    }
+
+    #[test]
+    fn given_closed_cut_ring_when_generating_xcs_then_display_preserves_closure_and_operation() {
+        let canvas = sample_canvas();
+        let ring = [
+            crate::mm_canvas::MmPoint { x: 10.0, y: 10.0 },
+            crate::mm_canvas::MmPoint { x: 20.0, y: 10.0 },
+            crate::mm_canvas::MmPoint { x: 20.0, y: 20.0 },
+            crate::mm_canvas::MmPoint { x: 10.0, y: 20.0 },
+            crate::mm_canvas::MmPoint { x: 10.0, y: 10.0 },
+        ];
+        let mut style = LayerStyle::defaults(Layer::Roads);
+        style.operation = LaserOperation::VectorCut;
+        let layers = vec![LayerPaths {
+            style,
+            paths: vec![
+                ring.into_iter()
+                    .map(|point| canvas.unproject(point))
+                    .collect(),
+            ],
+        }];
+        let mut options = sample_options();
+        options.show_frame = false;
+
+        let json = generate_xcs(&canvas, &layers, &options, &mut SequentialIds::new())
+            .expect("generation succeeds");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        let display = &value["canvas"][0]["displays"][0];
+
+        assert_eq!(display["isClosePath"], true);
+        assert_eq!(display["dPath"], "M 0 0 L 10 0 L 10 10 L 0 10 L 0 0 Z");
+        let processing = &value["device"]["data"]["value"][0][1]["displays"]["value"][0][1];
+        assert_eq!(processing["processingType"], "VECTOR_CUTTING");
+    }
+
+    #[test]
+    fn given_generated_cutout_layer_and_default_frame_option_when_generating_xcs_then_no_duplicate_frame()
+     {
+        let mut layers = one_road_path();
+        layers[0].style.layer = Layer::Cutout;
+        layers[0].style.operation = LaserOperation::VectorCut;
+
+        let value = generate(&layers);
+        let displays = value["canvas"][0]["displays"].as_array().expect("displays");
+
+        assert_eq!(displays.len(), 1, "cutout already owns the outer cut");
     }
 }

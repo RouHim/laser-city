@@ -27,6 +27,15 @@ pub fn path_data(canvas: &MmCanvas, path: &[ProjectedPoint]) -> String {
             data.push(' ');
             data.push_str(&fmt_mm(point.y));
         }
+        let closed = subpath
+            .first()
+            .zip(subpath.last())
+            .is_some_and(|(first, last)| {
+                (first.x - last.x).abs() < 1e-9 && (first.y - last.y).abs() < 1e-9
+            });
+        if closed {
+            data.push_str(" Z");
+        }
     }
     data
 }
