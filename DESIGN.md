@@ -13,9 +13,11 @@ system (`prefers-color-scheme`). Source of truth for tokens: `crates/frontend/st
   metrics; SF Pro is not redistributable, Inter is the OFL-licensed standard
   match. The detector rule `overused-font` is ignored with this justification
   in `.impeccable/config.json` (pinned brief overrides pattern warnings).
-- Scale: Large Title `clamp(26px, 3.5vw, 32px)` / 700 / -0.022em; card title
+- Scale: Large Title `clamp(26px, 3.5vw, 32px)` / 600 / -0.015em; card title
   19px / 650 / -0.015em; section label 12px / 600 / uppercase / 0.06em
   (secondary); body 15px / 1.45; hints 13px; footer 12px.
+- Wordmark: **Laser City** (Title Case with a space), with `white-space: nowrap`
+  and `text-wrap: balance`. Product and repository naming remains `laser-city`.
 - Numerals: `font-variant-numeric: tabular-nums` on inputs, units, segments.
 
 ## Color tokens
@@ -50,7 +52,9 @@ laser result. Overlay ink on paper is a fixed dark gray in both modes
 ## Components
 
 - Inputs/selects: `--fill` background, radius 9px, focus ring
-  `0 0 0 3.5px var(--focus-ring)`; placeholders secondary.
+  `0 0 0 3.5px var(--focus-ring)`; placeholders secondary. The material select
+  uses flex containment (`min-width: 0`, `flex: 1 1 0`) and ellipsis so long
+  catalog names stay inside the export card.
 - Buttons: primary filled accent (white text, 550), secondary `--fill`;
   radius 9px; active `scale(0.97)` 0.1s; disabled opacity .4.
 - Segmented control: `--fill` track, 2px padding, thumb `--segment-thumb`
@@ -77,11 +81,16 @@ reduced-motion). No scattered section fades.
 
 - Inter instead of SF Pro: licensing, see Typography. Detector ignore
   justified in `.impeccable/config.json`.
+- Wordmark **Laser City** chosen through impeccable live accept `68befadb`;
+  the lowercase hyphenated rendering was rejected by the user.
 - Paper preview in dark mode: WYSIWYG beats dark-mode purity.
 - Text cap height proportional to canvas width (2%, clamped 1-4mm) so the
   ODbL attribution fits every output width preset.
 - Native `<select>` for the material picker (platform-standard control,
-  Operate mode); popup stays native like Apple pickers.
+  Operate mode); popup stays native like Apple pickers. Flex containment with
+  ellipsis was chosen through live accept `856b4ffc`.
+- The header subtitle was removed through the manual UI apply workflow; the
+  displayed wordmark is the only header text.
 
 ## Process notes (disclosed substitutions)
 

@@ -134,15 +134,11 @@ body::before {
 .app-header h1 {
   margin: 0;
   font-size: clamp(26px, 3.5vw, 32px);
-  font-weight: 700;
-  letter-spacing: -0.022em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   line-height: 1.15;
-}
-
-.subtitle {
-  margin: 6px 0 0;
-  color: var(--text-secondary);
-  font-size: 15px;
+  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .layout {
@@ -312,11 +308,22 @@ input:focus-visible {
 /* Material picker row in the export card (hosts the rules that used to be
    inline styles on the label and the select). */
 .material-row {
+  min-width: 0;
   margin-bottom: 10px;
 }
 
+.material-row > span {
+  flex: 0 0 auto;
+}
+
 .material-select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .unit {

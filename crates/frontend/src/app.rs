@@ -131,8 +131,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="app">
             <header class="app-header">
-                <h1>{"laser-city"}</h1>
-                <p class="subtitle">{"Stadtkarten aus OpenStreetMap-Daten für den Laser"}</p>
+                <h1>{"Laser City"}</h1>
             </header>
             <main class="layout">
                 <div class="controls">
