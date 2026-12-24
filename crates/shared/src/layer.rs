@@ -1,0 +1,138 @@
+//! Map layers with default colors, laser operations and Overpass filters.
+
+/// The five map layers of laser-city.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Layer {
+    Roads,
+    Water,
+    Buildings,
+    Parks,
+    Railways,
+}
+
+/// Laser operation assigned to a layer or shape in the export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaserOperation {
+    VectorCut,
+    VectorEngrave,
+    FillVectorEngrave,
+}
+
+impl LaserOperation {
+    /// The processing-type string used in the XCS file format.
+    pub fn xcs_processing_type(&self) -> &'static str {
+        match self {
+            Self::VectorCut => "VECTOR_CUTTING",
+            Self::VectorEngrave => "VECTOR_ENGRAVING",
+            Self::FillVectorEngrave => "FILL_VECTOR_ENGRAVING",
+        }
+    }
+}
+
+impl Layer {
+    /// All layers in display order.
+    pub const ALL: [Layer; 5] = [
+        Layer::Roads,
+        Layer::Water,
+        Layer::Buildings,
+        Layer::Parks,
+        Layer::Railways,
+    ];
+
+    /// Default layer color as hex string. In XCS, one layer per stroke
+    /// color is created, so colors must stay distinct.
+    pub fn color(&self) -> &'static str {
+        match self {
+            Self::Roads => "#1a1a1a",
+            Self::Water => "#0066cc",
+            Self::Buildings => "#6d4c41",
+            Self::Parks => "#2e7d32",
+            Self::Railways => "#616161",
+        }
+    }
+
+    /// Default laser operation for this layer (editable in the app).
+    pub fn default_operation(&self) -> LaserOperation {
+        LaserOperation::VectorEngrave
+    }
+
+    /// Default stroke width in millimeters.
+    pub fn default_stroke_mm(&self) -> f64 {
+        match self {
+            Self::Buildings => 0.2,
+            _ => 0.3,
+        }
+    }
+
+    /// Whether the layer is enabled in the default (minimalist) view.
+    pub fn is_enabled_by_default(&self) -> bool {
+        matches!(self, Self::Roads | Self::Water)
+    }
+
+    /// Overpass filters for this layer (ways only in v1), without the
+    /// bounding-box suffix.
+    pub fn overpass_filters(&self) -> &'static [&'static str] {
+        match self {
+            Self::Roads => &["way[\"highway\"]"],
+            Self::Water => &["way[\"natural\"=\"water\"]", "way[\"waterway\"]"],
+            Self::Buildings => &["way[\"building\"]"],
+            Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
+            Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\""],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn given_all_layers_when_collecting_colors_then_all_distinct() {
+        let colors: HashSet<&str> = Layer::ALL.iter().map(|layer| layer.color()).collect();
+
+        assert_eq!(Layer::ALL.len(), 5);
+        assert_eq!(colors.len(), Layer::ALL.len());
+    }
+
+    #[test]
+    fn given_default_selection_when_filtering_enabled_layers_then_only_roads_and_water() {
+        let enabled: Vec<Layer> = Layer::ALL
+            .iter()
+            .copied()
+            .filter(|layer| layer.is_enabled_by_default())
+            .collect();
+
+        assert_eq!(enabled, vec![Layer::Roads, Layer::Water]);
+    }
+
+    #[test]
+    fn given_each_layer_when_reading_overpass_filters_then_at_least_one_filter_exists() {
+        for layer in Layer::ALL {
+            assert!(!layer.overpass_filters().is_empty());
+        }
+        assert!(Layer::Roads.overpass_filters()[0].contains("highway"));
+    }
+
+    #[test]
+    fn given_operations_when_reading_xcs_processing_type_then_matches_xcs_format() {
+        assert_eq!(
+            LaserOperation::VectorCut.xcs_processing_type(),
+            "VECTOR_CUTTING"
+        );
+        assert_eq!(
+            LaserOperation::VectorEngrave.xcs_processing_type(),
+            "VECTOR_ENGRAVING"
+        );
+        assert_eq!(
+            LaserOperation::FillVectorEngrave.xcs_processing_type(),
+            "FILL_VECTOR_ENGRAVING"
+        );
+    }
+
+    #[test]
+    fn given_roads_layer_when_reading_defaults_then_engrave_with_dark_color() {
+        assert_eq!(Layer::Roads.default_operation(), LaserOperation::VectorEngrave);
+        assert_eq!(Layer::Roads.color(), "#1a1a1a");
+    }
+}

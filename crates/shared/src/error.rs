@@ -1,8 +1,8 @@
-//! Error types of the geo domain logic, with actionable messages for the UI.
+//! Error types of the domain logic, with actionable messages for the UI.
 
 use std::fmt;
 
-/// Errors that can occur while building geo objects from user input.
+/// Errors that can occur while building domain objects from user input.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GeoError {
     /// A latitude outside the Web Mercator range was supplied.
@@ -11,6 +11,8 @@ pub enum GeoError {
     InvalidBoundingBox,
     /// The requested output width in millimeters is not positive and finite.
     InvalidWidthMm(f64),
+    /// No layers were selected for a query or export.
+    NoLayersSelected,
 }
 
 impl fmt::Display for GeoError {
@@ -28,6 +30,9 @@ impl fmt::Display for GeoError {
                 f,
                 "width of {width} mm is invalid: must be a positive finite number"
             ),
+            Self::NoLayersSelected => {
+                write!(f, "no layers selected: choose at least one layer")
+            }
         }
     }
 }
@@ -51,5 +56,12 @@ mod tests {
         let message = GeoError::InvalidWidthMm(0.0).to_string();
 
         assert!(message.contains('0'));
+    }
+
+    #[test]
+    fn given_no_layers_selected_when_displaying_error_then_message_is_actionable() {
+        let message = GeoError::NoLayersSelected.to_string();
+
+        assert!(message.contains("at least one layer"));
     }
 }

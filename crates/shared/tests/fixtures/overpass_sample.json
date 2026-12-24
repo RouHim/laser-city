@@ -1,0 +1,147 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.3.6",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-24T08:21:06Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "way",
+      "id": 4773465,
+      "bounds": {
+        "minlat": 52.5201551,
+        "minlon": 13.4042511,
+        "maxlat": 52.5205732,
+        "maxlon": 13.4048173
+      },
+      "nodes": [
+        21487210,
+        11204975435,
+        3792418616,
+        3792418592,
+        4036963790,
+        3867910438,
+        10309476546
+      ],
+      "geometry": [
+        {
+          "lat": 52.5201551,
+          "lon": 13.4048173
+        },
+        {
+          "lat": 52.5201631,
+          "lon": 13.4048063
+        },
+        {
+          "lat": 52.5202804,
+          "lon": 13.4046464
+        },
+        {
+          "lat": 52.5202973,
+          "lon": 13.4046233
+        },
+        {
+          "lat": 52.5203445,
+          "lon": 13.404559
+        },
+        {
+          "lat": 52.5205012,
+          "lon": 13.4043455
+        },
+        {
+          "lat": 52.5205732,
+          "lon": 13.4042511
+        }
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "cycleway:right": "track",
+        "cycleway:right:oneway": "yes",
+        "cycleway:right:segregated": "yes",
+        "cycleway:right:smoothness": "intermediate",
+        "cycleway:right:surface": "paving_stones",
+        "cycleway:right:surface:colour": "red",
+        "cycleway:right:traffic_sign": "none",
+        "cycleway:right:width": "1",
+        "dual_carriageway": "yes",
+        "foot": "use_sidepath",
+        "highway": "tertiary",
+        "lanes": "2",
+        "lit": "yes",
+        "maxspeed": "30",
+        "name": "Spandauer Stra\u00dfe",
+        "name:etymology:wikidata": "Q158083",
+        "oneway": "yes",
+        "parking:both": "no",
+        "parking:left:reason": "dual_carriage",
+        "parking:right:restriction": "no_stopping",
+        "postal_code": "10178",
+        "sidewalk:left": "no",
+        "sidewalk:right": "separate",
+        "smoothness": "excellent",
+        "source:cycleway:right:width": "infra3D 2021/22",
+        "surface": "asphalt",
+        "wikidata": "Q2306673",
+        "wikipedia": "de:Spandauer Stra\u00dfe"
+      }
+    },
+    {
+      "type": "way",
+      "id": 4790828,
+      "bounds": {
+        "minlat": 52.5199179,
+        "minlon": 13.4048107,
+        "maxlat": 52.5200133,
+        "maxlon": 13.4049874
+      },
+      "nodes": [
+        29221506,
+        1827996421
+      ],
+      "geometry": [
+        {
+          "lat": 52.5199179,
+          "lon": 13.4048107
+        },
+        {
+          "lat": 52.5200133,
+          "lon": 13.4049874
+        }
+      ],
+      "tags": {
+        "bus:lanes": "yes|yes|yes|designated",
+        "cycleway:left": "no",
+        "cycleway:right": "lane",
+        "cycleway:right:buffer:both": "no",
+        "cycleway:right:lane": "advisory",
+        "cycleway:right:marking:both": "dashed_line",
+        "cycleway:right:oneway": "yes",
+        "cycleway:right:surface": "asphalt",
+        "cycleway:right:surface:colour": "none",
+        "cycleway:right:width": "1.5",
+        "foot": "use_sidepath",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "50",
+        "name": "Karl-Liebknecht-Stra\u00dfe",
+        "name:etymology:wikidata": "Q75886",
+        "oneway": "yes",
+        "parking:both": "no",
+        "ref": "B 2;B 5",
+        "sidewalk:left": "no",
+        "sidewalk:right": "separate",
+        "smoothness": "good",
+        "source:cycleway:right:width": "infra3D 2021/22",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|none",
+        "wikidata": "Q551773",
+        "wikimedia_commons": "Category:Karl-Liebknecht-Stra\u00dfe (Berlin-Mitte)",
+        "wikipedia": "en:Karl-Liebknecht-Stra\u00dfe",
+        "zone:traffic": "DE:urban"
+      }
+    }
+  ]
+}

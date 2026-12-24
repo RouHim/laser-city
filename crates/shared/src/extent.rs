@@ -1,8 +1,7 @@
-//! Map extent (bounding box) in projected Web Mercator meters,
-//! with validation of the geographic input.
+//! Map extent (bounding box) in projected Web Mercator meters.
 
+use crate::bbox::LatLonBbox;
 use crate::error::GeoError;
-use crate::mercator::{WEB_MERCATOR_MAX_LATITUDE, project_web_mercator};
 
 /// A rectangular map extent in projected Web Mercator meters.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,31 +16,14 @@ impl MapExtent {
     /// Builds an extent from a geographic bounding box in degrees.
     ///
     /// `south`/`north` are latitudes, `west`/`east` are longitudes.
-    /// Returns an error when a latitude exceeds the Web Mercator range
-    /// or when the box is inverted or degenerate.
+    /// Validation lives in [`LatLonBbox::new`].
     pub fn from_lat_lon_bbox(
         south: f64,
         west: f64,
         north: f64,
         east: f64,
     ) -> Result<Self, GeoError> {
-        for lat in [south, north] {
-            if !lat.is_finite() || lat.abs() > WEB_MERCATOR_MAX_LATITUDE {
-                return Err(GeoError::LatitudeOutOfRange(lat));
-            }
-        }
-        if !west.is_finite() || !east.is_finite() || south >= north || west >= east {
-            return Err(GeoError::InvalidBoundingBox);
-        }
-
-        let south_west = project_web_mercator(south, west);
-        let north_east = project_web_mercator(north, east);
-        Ok(Self {
-            min_x: south_west.x,
-            min_y: south_west.y,
-            max_x: north_east.x,
-            max_y: north_east.y,
-        })
+        Ok(LatLonBbox::new(south, west, north, east)?.to_extent())
     }
 
     /// Width of the extent in projected meters.
