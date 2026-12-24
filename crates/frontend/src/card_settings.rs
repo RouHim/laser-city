@@ -1,5 +1,5 @@
 //! Karte „Einstellungen“: Kartenausschnitt (2), Ausgabebreite (3),
-//! Layer (4), Schneiderahmen (5).
+//! Layer (4), Schneiderahmen (5), Textblock (6).
 
 use std::collections::HashSet;
 
@@ -61,6 +61,7 @@ pub fn SettingsCard(
     width_input: RwSignal<String>,
     enabled: RwSignal<HashSet<Layer>>,
     show_frame: RwSignal<bool>,
+    text_enabled: RwSignal<bool>,
 ) -> impl IntoView {
     view! {
         <section class="card">
@@ -132,6 +133,20 @@ pub fn SettingsCard(
                 />
                 <span class="layer-dot frame-dot"></span>
                 <span>{"Roten Schnittrahmen um die Karte legen"}</span>
+            </label>
+
+            <h3>{"6 · Textblock"}</h3>
+            <label class="check-row">
+                <input
+                    type="checkbox"
+                    prop:checked=move || text_enabled.get()
+                    on:change=move |ev| text_enabled.set(event_target_checked(&ev))
+                />
+                <span
+                    class="layer-dot"
+                    style=format!("background-color: {}", Layer::Text.color())
+                ></span>
+                <span>{"Textblock mit Ortsname, Koordinaten und ODbL-Hinweis gravieren"}</span>
             </label>
         </section>
     }

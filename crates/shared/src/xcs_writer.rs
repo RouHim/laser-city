@@ -10,6 +10,7 @@ use crate::clip::clip_polyline;
 use crate::error::GeoError;
 use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LaserOperation, LayerStyle};
 use crate::layer_paths::LayerPaths;
+use crate::material::XcsMaterial;
 use crate::mercator::ProjectedPoint;
 use crate::mm_canvas::{MmCanvas, MmPoint};
 use crate::path_data::fmt_mm;
@@ -42,6 +43,9 @@ pub struct XcsOptions {
     pub show_frame: bool,
     /// Creation timestamp in epoch milliseconds (injected for determinism).
     pub created_ms: i64,
+    /// Optional material binding from [`crate::material`]. `None` keeps the
+    /// previous output: `material: 0`, the "Unknown Material" sentinel.
+    pub material: Option<XcsMaterial>,
 }
 
 impl XcsOptions {
@@ -52,6 +56,7 @@ impl XcsOptions {
             mode: "LASER_PLANE".to_string(),
             show_frame: true,
             created_ms,
+            material: None,
         }
     }
 }
@@ -146,6 +151,37 @@ pub fn generate_xcs(
         }
     });
 
+    // Material binding (verified in probe/REPORT-material-xcs.md against
+    // xTool Studio 36.2.0): `material: 0` is the "Unknown Material"
+    // sentinel. A real material needs its numeric id and thickness in
+    // LASER_PLANE plus a materialNameMap entry in customProjectData.
+    // `materialList`/`materialTypeList` stay empty, as Studio writes them.
+    let (material_id, thickness, diameter, perimeter) = match &options.material {
+        Some(material) => (
+            json!(material.id),
+            json!(material.thickness_mm),
+            json!(material.diameter_mm),
+            json!(material.diameter_mm.map(round_perimeter)),
+        ),
+        None => (json!(0), Value::Null, Value::Null, Value::Null),
+    };
+
+    let custom_project_data = match &options.material {
+        Some(material) => json!({
+            "materialNameMap": {
+                (canvas_id.clone()): {
+                    "id": material.id,
+                    "name": {
+                        "en": material.name_en,
+                        "de": material.name_de,
+                    },
+                    "thickness": material.thickness_mm,
+                }
+            }
+        }),
+        None => json!({}),
+    };
+
     let document = json!({
         "canvasId": canvas_id.clone(),
         "canvas": [{
@@ -174,10 +210,10 @@ pub fn generate_xcs(
                     "mode": options.mode.clone(),
                     "data": {
                         "LASER_PLANE": {
-                            "material": 0,
-                            "thickness": null,
-                            "perimeter": null,
-                            "diameter": null,
+                            "material": material_id,
+                            "thickness": thickness,
+                            "perimeter": perimeter,
+                            "diameter": diameter,
                             "isProcessByLayer": false,
                             "pathPlanning": "auto",
                             "fillPlanning": "separate",
@@ -189,7 +225,7 @@ pub fn generate_xcs(
             },
             "materialList": [],
             "materialTypeList": [],
-            "customProjectData": {}
+            "customProjectData": custom_project_data
         },
         "version": FORMAT_VERSION,
         "created": options.created_ms,
@@ -429,6 +465,12 @@ fn fill_operation_block() -> Value {
 /// Rounds a millimeter value to micron precision (3 decimals).
 fn round_mm(value: f64) -> f64 {
     (value * 1000.0).round() / 1000.0
+}
+
+/// Circumference of round material in mm, rounded to 0.1 mm — the way
+/// xTool Studio writes `LASER_PLANE.perimeter`.
+fn round_perimeter(diameter_mm: f64) -> f64 {
+    (diameter_mm * std::f64::consts::PI * 10.0).round() / 10.0
 }
 
 /// Rounds a point's coordinates to micron precision.
@@ -729,5 +771,85 @@ mod tests {
         assert_eq!(display["graphicY"], 32.0);
         assert_eq!(display["width"], 128.0);
         assert_eq!(display["height"], 19.5);
+    }
+
+    fn basswood_material() -> XcsMaterial {
+        XcsMaterial {
+            id: 1,
+            name_en: "1/8\"(3mm) Basswood Plywood".to_string(),
+            name_de: "3mm Lindensperrholz".to_string(),
+            thickness_mm: 3.0,
+            diameter_mm: None,
+        }
+    }
+
+    fn generate_with_options(layers: &[LayerPaths], options: &XcsOptions) -> serde_json::Value {
+        let json = generate_xcs(&sample_canvas(), layers, options, &mut SequentialIds::new())
+            .expect("generation succeeds");
+        serde_json::from_str(&json).expect("valid json")
+    }
+
+    #[test]
+    fn given_material_when_generating_xcs_then_laser_plane_carries_id_and_thickness() {
+        let mut options = sample_options();
+        options.material = Some(basswood_material());
+
+        let value = generate_with_options(&one_road_path(), &options);
+
+        let laser_plane = &value["device"]["data"]["value"][0][1]["data"]["LASER_PLANE"];
+        assert_eq!(laser_plane["material"], json!(1));
+        assert_eq!(laser_plane["thickness"], json!(3.0));
+        assert_eq!(laser_plane["diameter"], Value::Null);
+        assert_eq!(laser_plane["perimeter"], Value::Null);
+    }
+
+    #[test]
+    fn given_material_when_generating_xcs_then_name_map_entry_exists_for_canvas() {
+        let mut options = sample_options();
+        options.material = Some(basswood_material());
+
+        let value = generate_with_options(&one_road_path(), &options);
+
+        let canvas_id = value["canvasId"].as_str().expect("canvas id");
+        let entry = &value["device"]["customProjectData"]["materialNameMap"][canvas_id];
+        assert_eq!(entry["id"], json!(1));
+        assert_eq!(entry["name"]["en"], json!("1/8\"(3mm) Basswood Plywood"));
+        assert_eq!(entry["name"]["de"], json!("3mm Lindensperrholz"));
+        assert_eq!(entry["thickness"], json!(3.0));
+    }
+
+    #[test]
+    fn given_no_material_when_generating_xcs_then_unknown_material_sentinel_remains() {
+        let value = generate(&one_road_path());
+
+        let laser_plane = &value["device"]["data"]["value"][0][1]["data"]["LASER_PLANE"];
+        assert_eq!(laser_plane["material"], json!(0));
+        assert_eq!(laser_plane["thickness"], Value::Null);
+        assert_eq!(laser_plane["diameter"], Value::Null);
+        assert_eq!(laser_plane["perimeter"], Value::Null);
+        assert_eq!(value["device"]["customProjectData"], json!({}));
+        assert_eq!(value["device"]["materialList"], json!([]));
+        assert_eq!(value["device"]["materialTypeList"], json!([]));
+    }
+
+    #[test]
+    fn given_round_material_when_generating_xcs_then_diameter_and_perimeter_are_set() {
+        let mut options = sample_options();
+        options.material = Some(XcsMaterial {
+            id: 174,
+            name_en: "1.8mm Round Stainless Steel Dog Tag".to_string(),
+            name_de: "1,8 mm Runde Edelstahl Erkennungsmarke".to_string(),
+            thickness_mm: 1.5,
+            diameter_mm: Some(38.0),
+        });
+
+        let value = generate_with_options(&one_road_path(), &options);
+
+        let laser_plane = &value["device"]["data"]["value"][0][1]["data"]["LASER_PLANE"];
+        assert_eq!(laser_plane["material"], json!(174));
+        assert_eq!(laser_plane["thickness"], json!(1.5));
+        assert_eq!(laser_plane["diameter"], json!(38.0));
+        // round(38 * pi * 10) / 10 = 119.4, as xTool Studio writes it.
+        assert_eq!(laser_plane["perimeter"], json!(119.4));
     }
 }

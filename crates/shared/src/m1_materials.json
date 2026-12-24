@@ -1,0 +1,303 @@
+[
+  {
+    "id": 1,
+    "name_en": "1/8\"(3mm) Basswood Plywood",
+    "name_de": "3mm Lindensperrholz",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 8,
+    "name_en": "1/8\"(3mm) Walnut Plywood",
+    "name_de": "3mm Walnuss Sperrholz",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 145,
+    "name_en": "Round Cork Coasters",
+    "name_de": "Kork-Untersetzer, rund",
+    "thickness_mm": 5,
+    "diameter_mm": 100
+  },
+  {
+    "id": 174,
+    "name_en": "1.8mm Round Stainless Steel Dog Tag",
+    "name_de": "1,8 mm Runde Edelstahl Erkennungsmarke",
+    "thickness_mm": 1.5,
+    "diameter_mm": 38
+  },
+  {
+    "id": 970,
+    "name_en": "1/8\"(3mm) Black Acrylic",
+    "name_de": "3mm schwarzes Acryl",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 985,
+    "name_en": "1/64\"(0.2mm) Black Metal Business Card",
+    "name_de": "0,2 mm Aluminiumlegierung schwarz lackiert",
+    "thickness_mm": 0.2,
+    "diameter_mm": null
+  },
+  {
+    "id": 1022,
+    "name_en": "Holographic Self-Adhesive",
+    "name_de": "Holographische Selbstklebefolie",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 1118,
+    "name_en": "Black to Silver Laserable PU Leather",
+    "name_de": "Schwarz bis Silber Laserbares PU Leder",
+    "thickness_mm": 0.5,
+    "diameter_mm": null
+  },
+  {
+    "id": 1119,
+    "name_en": "Brown to Gold Laserable PU Leather",
+    "name_de": "Braun zu Gold Lasermarkierbares PU-Leder",
+    "thickness_mm": 0.5,
+    "diameter_mm": null
+  },
+  {
+    "id": 1122,
+    "name_en": "1/8\"(3mm) Pine Ponderosa Plywood",
+    "name_de": "3mm Pine Ponderosa Sperrholz",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 1135,
+    "name_en": "1/8\"(3mm) Cherry Plywood",
+    "name_de": "3mm Cherry Sperrholz",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 1139,
+    "name_en": "1/8\"(3mm) Red Oak Plywood",
+    "name_de": "3mm Red Oak Sperrholz",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 1147,
+    "name_en": "Kraft Paper-9oz(300g)",
+    "name_de": "Kraftpapier 300g",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 1400,
+    "name_en": "Rock Stone",
+    "name_de": "Stein",
+    "thickness_mm": 4.5,
+    "diameter_mm": null
+  },
+  {
+    "id": 1424,
+    "name_en": "Corrugated Cardboard",
+    "name_de": "Wellpappe",
+    "thickness_mm": 3.5,
+    "diameter_mm": null
+  },
+  {
+    "id": 1650,
+    "name_en": "Hexagon White Marble and Wood Coasters ",
+    "name_de": "Kombination aus Kunstmarmor und Akazienholz",
+    "thickness_mm": 10,
+    "diameter_mm": null
+  },
+  {
+    "id": 1657,
+    "name_en": "A4 Colored Cardboard",
+    "name_de": "A4 Farbiger Fotokarton",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 2076,
+    "name_en": "3/64\"(1mm) Yellow Felt",
+    "name_de": "1mm gelbes Filztuch",
+    "thickness_mm": 1,
+    "diameter_mm": null
+  },
+  {
+    "id": 3666,
+    "name_en": "xTool Selected DTF Film",
+    "name_de": "xTool Ausgewählte DTF-Folie",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3667,
+    "name_en": "A3 DTF Film",
+    "name_de": "A3 DTF-Folie",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3669,
+    "name_en": "3/64\"(1mm,Ga.19) 304 Stainless Steel",
+    "name_de": "1mm 304 Edelstahl-MetalFab",
+    "thickness_mm": 1,
+    "diameter_mm": null
+  },
+  {
+    "id": 3674,
+    "name_en": "5/64\"(2mm,Ga.12) 1060 Aluminum",
+    "name_de": "2mm 1060 Aluminium",
+    "thickness_mm": 2,
+    "diameter_mm": null
+  },
+  {
+    "id": 3682,
+    "name_en": "3/64\"(1mm,Ga.19) ASTM-A36 Carbon Steel",
+    "name_de": "1mm ASTM-A36 Kohlenstoffstahl",
+    "thickness_mm": 1,
+    "diameter_mm": null
+  },
+  {
+    "id": 3692,
+    "name_en": "3/64\"(1mm,Ga.20) CS-A/B Galvanized Sheet",
+    "name_de": "1mm CS-A / B verzinktes Blech",
+    "thickness_mm": 1,
+    "diameter_mm": null
+  },
+  {
+    "id": 3699,
+    "name_en": "3/64\"(1mm) Gr.5 Titanium",
+    "name_de": "1mm Gr.5 Titan",
+    "thickness_mm": 1,
+    "diameter_mm": null
+  },
+  {
+    "id": 3714,
+    "name_en": "1/8\"(3mm) Zn-1 Zinc",
+    "name_de": "3mm Zn-1 Zink",
+    "thickness_mm": 3,
+    "diameter_mm": null
+  },
+  {
+    "id": 3789,
+    "name_en": "Stainless Steel Round Keychain",
+    "name_de": "Edelstahl Runder Schlüsselanhänger",
+    "thickness_mm": 0,
+    "diameter_mm": 3
+  },
+  {
+    "id": 3848,
+    "name_en": "Glow in the Dark Apparel Printer Film",
+    "name_de": "Glow in der Dunkelheit Kleidungsdrucker Film",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3849,
+    "name_en": "K9 Inner Carved Glass",
+    "name_de": "K9 Innengraviertes Glas",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3904,
+    "name_en": "DTF Gold Foil Apparel Printer Film",
+    "name_de": "DTF Goldfolien Bekleidungsdruckfolie",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3905,
+    "name_en": "DTF Silver Foil Apparel Printer Film",
+    "name_de": "DTF Silber Folie Bekleidungsdruckfilm",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 3914,
+    "name_en": "Cardstock-Exclusive for M2 Novice Case",
+    "name_de": "Karton - Exklusiv für Anfängerfall",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4053,
+    "name_en": "DURA Printable Glossy Sticker Paper",
+    "name_de": "DURA Druckbares glänzendes Stickerpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4083,
+    "name_en": " Ceramic Fridge Magnet",
+    "name_de": "Keramik Kühlschrankmagnet",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4371,
+    "name_en": "Printable Sparkle Sticker Paper",
+    "name_de": "Bedruckbares Glitzer-Stickerpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4372,
+    "name_en": "Printable Transparent Holographic Sticker Paper",
+    "name_de": "Bedruckbares transparentes holografisches Stickerpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4373,
+    "name_en": "Printable Transparent Sticker Paper ",
+    "name_de": "Bedruckbares transparentes Aufkleberpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4374,
+    "name_en": "Printable Holographic Sticker Paper",
+    "name_de": "Bedruckbares holografisches Stickerpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4375,
+    "name_en": "Printable Pearlescent Sticker Paper",
+    "name_de": "Bedruckbares Perlmutt-Aufkleberpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4376,
+    "name_en": "Printable Holographic Confetti Sticker Paper",
+    "name_de": "Bedruckbares holografisches Konfetti-Aufkleberpapier",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4409,
+    "name_en": "Cardstock 180g",
+    "name_de": "Karton 180g",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4411,
+    "name_en": "DURA Doodle & Print Transfer Paper for Light Fabric",
+    "name_de": "DURA Doodle & Print Transfer Paper für helle Stoffe",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  },
+  {
+    "id": 4412,
+    "name_en": "DURA Doodle & Print Transfer Paper for Dark Fabric",
+    "name_de": "DURA Doodle & Print Transferpapier für dunkle Stoffe",
+    "thickness_mm": 0,
+    "diameter_mm": null
+  }
+]

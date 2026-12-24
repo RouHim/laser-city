@@ -15,13 +15,19 @@ pub fn build_overpass_query(bbox: &LatLonBbox, layers: &[Layer]) -> Result<Strin
     }
 
     let mut query = String::from("[out:json][timeout:25];\n(\n");
+    let mut filter_count = 0usize;
     for layer in layers {
         for filter in layer.overpass_filters() {
+            filter_count += 1;
             query.push_str("  ");
             query.push_str(filter);
             query.push_str(&bbox.overpass_literal());
             query.push_str(";\n");
         }
+    }
+    if filter_count == 0 {
+        // Nur Layer ohne Overpass-Filter (z. B. Text): nichts abzufragen.
+        return Err(GeoError::NoLayersSelected);
     }
     query.push_str(");\nout geom;");
     Ok(query)
@@ -58,6 +64,14 @@ mod tests {
     #[test]
     fn given_no_layers_when_building_query_then_returns_error() {
         let result = build_overpass_query(&berlin_bbox(), &[]);
+
+        assert_eq!(result, Err(GeoError::NoLayersSelected));
+    }
+
+    #[test]
+    fn given_only_filterless_layer_when_building_query_then_returns_error() {
+        // Text wird clientseitig erzeugt und hat keinen Overpass-Filter.
+        let result = build_overpass_query(&berlin_bbox(), &[Layer::Text]);
 
         assert_eq!(result, Err(GeoError::NoLayersSelected));
     }

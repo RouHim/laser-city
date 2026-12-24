@@ -2,7 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The five map layers of laser-city.
+/// The five map layers of laser-city, plus the optional text block.
+///
+/// `Text` is deliberately NOT part of [`Layer::ALL`]: it is not a map
+/// layer (no Overpass filter, no UI checkbox, never sent to the API),
+/// but a generated layer the frontend appends for the optional text
+/// block so it flows through the existing export pipeline unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layer {
@@ -11,6 +16,7 @@ pub enum Layer {
     Buildings,
     Parks,
     Railways,
+    Text,
 }
 
 /// Laser operation assigned to a layer or shape in the export.
@@ -70,6 +76,7 @@ impl Layer {
             Self::Buildings => "#6d4c41",
             Self::Parks => "#2e7d32",
             Self::Railways => "#616161",
+            Self::Text => "#000000",
         }
     }
 
@@ -99,11 +106,12 @@ impl Layer {
             Self::Buildings => "buildings",
             Self::Parks => "parks",
             Self::Railways => "railways",
+            Self::Text => "text",
         }
     }
 
     /// Overpass filters for this layer (ways only in v1), without the
-    /// bounding-box suffix.
+    /// bounding-box suffix. `Text` is generated client-side and has none.
     pub fn overpass_filters(&self) -> &'static [&'static str] {
         match self {
             Self::Roads => &["way[\"highway\"]"],
@@ -111,6 +119,7 @@ impl Layer {
             Self::Buildings => &["way[\"building\"]"],
             Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
             Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\""],
+            Self::Text => &[],
         }
     }
 }
@@ -234,6 +243,26 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Layer>("\"water\"").expect("deserializable"),
             Layer::Water
+        );
+    }
+
+    #[test]
+    fn given_text_layer_when_reading_defaults_then_generated_layer_without_filter() {
+        // Text ist kein Karten-Layer: nicht in ALL, kein Filter, nicht
+        // default-aktiv, aber mit eigenem Slug/Farbe für die Export-Pipeline.
+        assert!(!Layer::ALL.contains(&Layer::Text));
+        assert_eq!(Layer::ALL.len(), 5);
+        assert_eq!(Layer::Text.id_slug(), "text");
+        assert_eq!(Layer::Text.color(), "#000000");
+        assert!(Layer::Text.overpass_filters().is_empty());
+        assert!(!Layer::Text.is_enabled_by_default());
+        assert_eq!(
+            Layer::Text.default_operation(),
+            LaserOperation::VectorEngrave
+        );
+        assert_eq!(
+            serde_json::to_string(&Layer::Text).expect("serializable"),
+            "\"text\""
         );
     }
 }

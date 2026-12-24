@@ -12,7 +12,7 @@ use crate::card_settings::SettingsCard;
 use crate::dto::GeocodeResult;
 use crate::model::{
     MapState, PreviewState, SearchState, build_bbox_around, build_preview, default_enabled_layers,
-    parse_span_m, parse_width_mm,
+    parse_span_m, parse_width_mm, text_block_lines,
 };
 
 #[component]
@@ -25,6 +25,8 @@ pub fn App() -> impl IntoView {
     let width_input = RwSignal::new("200".to_string());
     let enabled = RwSignal::new(default_enabled_layers());
     let show_frame = RwSignal::new(true);
+    let text_enabled = RwSignal::new(true);
+    let material_id = RwSignal::new(None::<u32>);
     let map_state = RwSignal::new(MapState::Idle);
 
     // Kartendaten neu laden, wenn sich Ort, Ausschnitt oder Layer ändern.
@@ -101,12 +103,18 @@ pub fn App() -> impl IntoView {
             MapState::Idle | MapState::Loading => PreviewState::Loading,
             MapState::Error(message) => PreviewState::Error(message),
             MapState::Ready(response) => {
+                let text_lines = if text_enabled.get() {
+                    text_block_lines(&current_place)
+                } else {
+                    Vec::new()
+                };
                 match build_preview(
                     &bbox,
                     width_mm,
                     &response,
                     &current_enabled,
                     show_frame.get(),
+                    &text_lines,
                 ) {
                     Ok(data) => PreviewState::Ready(data),
                     Err(message) => PreviewState::Error(message),
@@ -134,6 +142,7 @@ pub fn App() -> impl IntoView {
                         width_input=width_input
                         enabled=enabled
                         show_frame=show_frame
+                        text_enabled=text_enabled
                     />
                     <ExportCard
                         place=place
@@ -142,6 +151,8 @@ pub fn App() -> impl IntoView {
                         map_state=map_state
                         enabled=enabled
                         show_frame=show_frame
+                        text_enabled=text_enabled
+                        material_id=material_id
                         preview=preview
                     />
                 </div>
