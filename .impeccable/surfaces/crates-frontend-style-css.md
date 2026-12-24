@@ -1,0 +1,46 @@
+---
+version: 1
+slug: "crates-frontend-style-css"
+primary_target: "crates/frontend/style.css"
+related_targets: []
+---
+
+# Surface Brief: laser-city Frontend
+
+Scope: crates/frontend (style.css, index.html) — Optik-Überarbeitung nach Apple HIG,
+DOM/Funktion bleiben unverändert. Mode: Operate.
+Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
+→ Light/Dark folgt dem System (prefers-color-scheme), beide voll ausgearbeitet.
+
+## Direction contract
+
+- **THESIS:** Die App soll sich wie eine native macOS-App anfühlen — Apple HIG mit echten
+  Materials, SF-artiger Typografie, ruhiger Dichte. Refused: generischer Dashboard-Look
+  (flache Weißkarten, harte Border, System-Font-Fallback auf Linux).
+- **OWN-WORLD:** Apple-Systempalette (Label/Secondary-Grau, Systemblau #007aff / #0a84ff,
+  systemFills rgba(120,120,128,…)), transluzente Karten mit blur(30px) saturate(180%) über
+  einem farbigen Ambient-Mesh (macOS-Wallpaper-Art), gruppierte Listen mit runden Hover-Zeilen
+  (macOS System Settings), Pill-Segmented-Control, Large-Title-Hierarchie. Inter als selbst
+  gehosteter SF-Pro-Ersatz (OFL, Variable Font) — Grund: gepinntes World verlangt SF-Metrics,
+  SF Pro ist nicht redistributable, Inter ist der OFL-lizenzierte Standard-Match.
+- **STORY:** Ort suchen → Ausschnitt/Breite/Layer einstellen → Live-Vorschau auf "Papier" →
+  .xcs/.svg exportieren. Alles in einem Fenster; die Glas-Karten lassen den Arbeitsbereich
+  als schwebende Ebene über dem Desktop spürbar werden.
+- **FIRST VIEWPORT:** Header mit Large Title + Subtitle; zweispaltig: links 380px-Kontrollspalte
+  (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte
+  mit Papier-Fläche; Primary Action "Suchen" am Suchfeld.
+- **FORM:** Gepinnte Richtung, kein Roll. User-Worte: "für den style folge einfach:
+  https://developer.apple.com/design/human-interface-guidelines/materials und
+  https://developer.apple.com/design/" (PRODUCT.md Brand Commitments), im Chat bestätigt:
+  "Optik (Apple-Look)". seed: none (pinned).
+- **SIGNATURE MOVE:** Lebendige Materials — langsam driftender Ambient-Mesh (60s,
+  prefers-reduced-motion respektiert), den die Glas-Karten sichtbar brechen; Mikro-Interaktion
+  Button-active scale(0.97).
+- **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish
+  review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+
+## Harness-Hinweise (disclosed)
+
+- finish-reviewer/documenter-Agenten existieren in diesem Harness (Vibe) nicht →
+  pragmatisches Selbst-Review gegen reference/craft-floor.md, DESIGN.md manuell am Ende.
+- Captures über `impeccable shot` (Engine 0.1.55, gecacht und checksum-verifiziert).

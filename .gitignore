@@ -3,3 +3,11 @@
 /crates/frontend/dist
 /probe/
 **/*.rs.bk
+
+# impeccable install created copies for harnesses this project does not use.
+# Only .vibe/ (this harness) and .impeccable/ (design state) are committed.
+/.agents/
+/.claude/
+/.gemini/
+/.omp/
+/.opencode/
