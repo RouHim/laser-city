@@ -1,23 +1,32 @@
 //! Millimeter path data shared by the export writers (SVG and XCS).
 //! Both formats store SVG path syntax in millimeters, Y pointing down.
+//! Paths are clipped to the canvas rectangle, so one input path can
+//! yield several subpaths (multiple `M` commands) or none at all.
 
+use crate::clip::clip_path;
 use crate::mercator::ProjectedPoint;
 use crate::mm_canvas::MmCanvas;
 
 /// Builds the path data (`M x y L x y …`) for one projected path,
-/// in millimeter canvas space.
+/// in millimeter canvas space, clipped to the canvas rectangle.
+/// Returns an empty string when nothing of the path lies inside.
 pub fn path_data(canvas: &MmCanvas, path: &[ProjectedPoint]) -> String {
+    let subpaths = clip_path(canvas, path);
     let mut data = String::new();
-    for (index, point) in path.iter().enumerate() {
-        let mm = canvas.project(*point);
-        if index == 0 {
-            data.push_str("M ");
-        } else {
-            data.push_str(" L ");
+    for subpath in &subpaths {
+        if !data.is_empty() {
+            data.push(' ');
         }
-        data.push_str(&fmt_mm(mm.x));
-        data.push(' ');
-        data.push_str(&fmt_mm(mm.y));
+        for (index, point) in subpath.iter().enumerate() {
+            if index == 0 {
+                data.push_str("M ");
+            } else {
+                data.push_str(" L ");
+            }
+            data.push_str(&fmt_mm(point.x));
+            data.push(' ');
+            data.push_str(&fmt_mm(point.y));
+        }
     }
     data
 }
@@ -72,5 +81,65 @@ mod tests {
         ];
 
         assert_eq!(path_data(&sample_canvas(), &path), "M 0 64 L 128 0");
+    }
+
+    #[test]
+    fn given_path_crossing_the_canvas_when_building_path_data_then_clipped_to_edges() {
+        // y = 256 m -> 32 mm; x von -12.5 mm bis 140.5 mm.
+        let path = vec![
+            ProjectedPoint {
+                x: -100.0,
+                y: 256.0,
+            },
+            ProjectedPoint {
+                x: 1124.0,
+                y: 256.0,
+            },
+        ];
+
+        assert_eq!(path_data(&sample_canvas(), &path), "M 0 32 L 128 32");
+    }
+
+    #[test]
+    fn given_path_fully_outside_when_building_path_data_then_empty_string() {
+        let path = vec![
+            ProjectedPoint {
+                x: -100.0,
+                y: -100.0,
+            },
+            ProjectedPoint { x: -50.0, y: -50.0 },
+        ];
+
+        assert_eq!(path_data(&sample_canvas(), &path), "");
+    }
+
+    #[test]
+    fn given_path_leaving_and_reentering_when_building_path_data_then_two_subpaths() {
+        // mm-Verlauf: (-12.5,32) -> (64,32) -> (140.5,32) -> (140.5,51.5)
+        // -> (-12.5,51.5). Der Ausflug bei x=140.5 liegt außerhalb.
+        let path = vec![
+            ProjectedPoint {
+                x: -100.0,
+                y: 256.0,
+            },
+            ProjectedPoint { x: 512.0, y: 256.0 },
+            ProjectedPoint {
+                x: 1124.0,
+                y: 256.0,
+            },
+            ProjectedPoint {
+                x: 1124.0,
+                y: 100.0,
+            },
+            ProjectedPoint {
+                x: -100.0,
+                y: 100.0,
+            },
+        ];
+
+        assert_eq!(
+            path_data(&sample_canvas(), &path),
+            "M 0 32 L 64 32 L 128 32 M 128 51.5 L 0 51.5"
+        );
     }
 }

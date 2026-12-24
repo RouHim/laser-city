@@ -32,7 +32,15 @@ pub fn generate_svg(canvas: &MmCanvas, layers: &[LayerPaths], options: &SvgOptio
     );
 
     for layer in layers {
-        if layer.paths.is_empty() {
+        // Pfade, die nach dem Clipping nichts Zeichnbares übrig haben,
+        // werden verworfen; ohne Rest entfällt auch die Gruppe.
+        let clipped: Vec<String> = layer
+            .paths
+            .iter()
+            .map(|path| path_data(canvas, path))
+            .filter(|data| !data.is_empty())
+            .collect();
+        if clipped.is_empty() {
             continue;
         }
         svg.push_str(&format!(
@@ -41,9 +49,9 @@ pub fn generate_svg(canvas: &MmCanvas, layers: &[LayerPaths], options: &SvgOptio
             layer.style.color,
             fmt_mm(layer.style.stroke_mm)
         ));
-        for path in &layer.paths {
+        for data in &clipped {
             svg.push_str("    <path d=\"");
-            svg.push_str(&path_data(canvas, path));
+            svg.push_str(data);
             svg.push_str("\"/>\n");
         }
         svg.push_str("  </g>\n");
@@ -143,6 +151,40 @@ mod tests {
 
         assert!(!svg.contains("layer-roads"));
         assert!(svg.contains("layer-water"));
+    }
+
+    #[test]
+    fn given_paths_outside_the_canvas_when_generating_svg_then_they_are_omitted() {
+        let outside = vec![
+            ProjectedPoint {
+                x: -100.0,
+                y: -100.0,
+            },
+            ProjectedPoint { x: -50.0, y: -50.0 },
+        ];
+        let inside = vec![
+            ProjectedPoint { x: 0.0, y: 0.0 },
+            ProjectedPoint {
+                x: 1024.0,
+                y: 512.0,
+            },
+        ];
+        let mixed = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![outside.clone(), inside],
+        }];
+
+        let svg = generate_svg(&sample_canvas(), &mixed, &SvgOptions::default());
+
+        assert_eq!(svg.matches("<path ").count(), 1);
+        assert!(!svg.contains("d=\"\""));
+
+        let only_outside = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![outside],
+        }];
+        let svg = generate_svg(&sample_canvas(), &only_outside, &SvgOptions::default());
+        assert!(!svg.contains("layer-roads"));
     }
 
     #[test]

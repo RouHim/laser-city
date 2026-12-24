@@ -7,6 +7,7 @@
 //! testbar (TDD).
 
 pub mod bbox;
+pub mod clip;
 pub mod error;
 pub mod extent;
 pub mod geocoding;

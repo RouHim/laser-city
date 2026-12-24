@@ -6,6 +6,7 @@
 //! xtool_xcs, lbrn2xcs). The structure must be verified against a real
 //! xTool Studio version with a probe file.
 
+use crate::clip::clip_polyline;
 use crate::error::GeoError;
 use crate::layer::{CUT_FRAME_COLOR, CUT_FRAME_STROKE_MM, LaserOperation, LayerStyle};
 use crate::layer_paths::LayerPaths;
@@ -99,9 +100,13 @@ pub fn generate_xcs(
             if path.len() < 2 {
                 continue;
             }
+            // Nach dem Clipping kann nichts Zeichnbares übrig sein;
+            // dann wird kein Display erzeugt.
+            let Some(geometry) = LocalPathGeometry::new(canvas, path) else {
+                continue;
+            };
             z_order += 1;
             let display_id = ids.next_id();
-            let geometry = LocalPathGeometry::new(canvas, path);
             displays.push(path_display(
                 &display_id,
                 &group_id,
@@ -212,35 +217,59 @@ struct LocalPathGeometry {
 }
 
 impl LocalPathGeometry {
-    fn new(canvas: &MmCanvas, path: &[ProjectedPoint]) -> Self {
+    /// Clips the path to the canvas rectangle first; returns None when
+    /// nothing of the path remains inside. The bounding box and the
+    /// `dPath` are computed from the clipped subpaths only.
+    fn new(canvas: &MmCanvas, path: &[ProjectedPoint]) -> Option<Self> {
         let points: Vec<MmPoint> = path
             .iter()
             .map(|point| round_mm_point(canvas.project(*point)))
             .collect();
-        let min_x = points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
-        let min_y = points.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
-        let max_x = points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
-        let max_y = points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+        let subpaths = clip_polyline(&points, canvas.width_mm(), canvas.height_mm());
+        if subpaths.is_empty() {
+            return None;
+        }
+        let clipped: Vec<MmPoint> = subpaths
+            .iter()
+            .flatten()
+            .map(|point| round_mm_point(*point))
+            .collect();
+        let min_x = clipped.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+        let min_y = clipped.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+        let max_x = clipped
+            .iter()
+            .map(|p| p.x)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let max_y = clipped
+            .iter()
+            .map(|p| p.y)
+            .fold(f64::NEG_INFINITY, f64::max);
 
         let mut d_path = String::new();
-        for (index, point) in points.iter().enumerate() {
-            if index == 0 {
-                d_path.push_str("M ");
-            } else {
-                d_path.push_str(" L ");
+        for subpath in &subpaths {
+            if !d_path.is_empty() {
+                d_path.push(' ');
             }
-            d_path.push_str(&fmt_mm(point.x - min_x));
-            d_path.push(' ');
-            d_path.push_str(&fmt_mm(point.y - min_y));
+            for (index, point) in subpath.iter().enumerate() {
+                let point = round_mm_point(*point);
+                if index == 0 {
+                    d_path.push_str("M ");
+                } else {
+                    d_path.push_str(" L ");
+                }
+                d_path.push_str(&fmt_mm(point.x - min_x));
+                d_path.push(' ');
+                d_path.push_str(&fmt_mm(point.y - min_y));
+            }
         }
 
-        Self {
+        Some(Self {
             d_path,
             min_x,
             min_y,
             width: max_x - min_x,
             height: max_y - min_y,
-        }
+        })
     }
 }
 
@@ -577,5 +606,128 @@ mod tests {
         );
 
         assert_eq!(result, Err(GeoError::NoLayersSelected));
+    }
+
+    #[test]
+    fn given_path_fully_outside_canvas_when_generating_xcs_then_display_is_skipped() {
+        let mut options = sample_options();
+        options.show_frame = false;
+        let layers = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![
+                vec![
+                    ProjectedPoint {
+                        x: -100.0,
+                        y: -100.0,
+                    },
+                    ProjectedPoint { x: -50.0, y: -50.0 },
+                ],
+                vec![
+                    ProjectedPoint { x: 512.0, y: 256.0 },
+                    ProjectedPoint {
+                        x: 1024.0,
+                        y: 512.0,
+                    },
+                ],
+            ],
+        }];
+
+        let json = generate_xcs(
+            &sample_canvas(),
+            &layers,
+            &options,
+            &mut SequentialIds::new(),
+        )
+        .expect("generation succeeds");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+
+        let displays = value["canvas"][0]["displays"].as_array().expect("displays");
+        assert_eq!(displays.len(), 1, "nur der innenliegende Pfad bleibt");
+        let processing = value["device"]["data"]["value"][0][1]["displays"]["value"]
+            .as_array()
+            .expect("processing");
+        assert_eq!(processing.len(), 1);
+    }
+
+    #[test]
+    fn given_path_crossing_canvas_when_generating_xcs_then_display_uses_clipped_geometry() {
+        let mut options = sample_options();
+        options.show_frame = false;
+        let layers = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![vec![
+                ProjectedPoint {
+                    x: -100.0,
+                    y: 256.0,
+                },
+                ProjectedPoint {
+                    x: 1124.0,
+                    y: 256.0,
+                },
+            ]],
+        }];
+
+        let json = generate_xcs(
+            &sample_canvas(),
+            &layers,
+            &options,
+            &mut SequentialIds::new(),
+        )
+        .expect("generation succeeds");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        let display = &value["canvas"][0]["displays"][0];
+
+        // Geclippt auf [(0,32), (128,32)] mm; BBox-Ursprung (0,32).
+        assert_eq!(display["dPath"], "M 0 0 L 128 0");
+        assert_eq!(display["graphicX"], 0.0);
+        assert_eq!(display["graphicY"], 32.0);
+        assert_eq!(display["width"], 128.0);
+        assert_eq!(display["height"], 0.0);
+    }
+
+    #[test]
+    fn given_path_leaving_and_reentering_when_generating_xcs_then_dpath_has_two_subpaths() {
+        let mut options = sample_options();
+        options.show_frame = false;
+        let layers = vec![LayerPaths {
+            style: LayerStyle::defaults(Layer::Roads),
+            paths: vec![vec![
+                ProjectedPoint {
+                    x: -100.0,
+                    y: 256.0,
+                },
+                ProjectedPoint { x: 512.0, y: 256.0 },
+                ProjectedPoint {
+                    x: 1124.0,
+                    y: 256.0,
+                },
+                ProjectedPoint {
+                    x: 1124.0,
+                    y: 100.0,
+                },
+                ProjectedPoint {
+                    x: -100.0,
+                    y: 100.0,
+                },
+            ]],
+        }];
+
+        let json = generate_xcs(
+            &sample_canvas(),
+            &layers,
+            &options,
+            &mut SequentialIds::new(),
+        )
+        .expect("generation succeeds");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        let display = &value["canvas"][0]["displays"][0];
+
+        // Subpaths [(0,32),(64,32),(128,32)] und [(128,51.5),(0,51.5)];
+        // BBox-Ursprung (0,32), Höhe 19.5.
+        assert_eq!(display["dPath"], "M 0 0 L 64 0 L 128 0 M 128 19.5 L 0 19.5");
+        assert_eq!(display["graphicX"], 0.0);
+        assert_eq!(display["graphicY"], 32.0);
+        assert_eq!(display["width"], 128.0);
+        assert_eq!(display["height"], 19.5);
     }
 }
