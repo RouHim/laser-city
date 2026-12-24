@@ -39,8 +39,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }];
 
     let created_ms = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
-    let options = XcsOptions::new("P2S", 55, created_ms);
 
+    // xTool M1 (10W Diode): Modus LASER_PLANE ist an einer echten M1-.xcs-Datei
+    // verifiziert (Community-Analyse, siehe Projektnotizen).
+    let options = XcsOptions::new("M1", 10, created_ms);
     let xcs = generate_xcs(&canvas, &layers, &options, &mut UuidIdSource)?;
     let xcs_path = format!("{output_dir}/probe.xcs");
     std::fs::write(&xcs_path, xcs)?;
