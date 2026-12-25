@@ -24,23 +24,23 @@ Direkter .xcs/.xs-Export mit pro Layer vorbelegten Laser-Operationen. Bestehende
 
 ## Operating Context
 
-Workflow: Ortssuche → Ausschnitt und Größe in mm → Layer und physische Schneidegeometrie einstellen → Live-Vorschau → Zweiblatt-Export → Import in xTool Studio → Holz → Laser. Stilreferenz (vom User als verbindlich genannt): Etsy-"Wood City"-Produkte — minimalistische Straßenkarten auf Holz-Quadraten, oft mit Stadtname. Der freigegebene private Export enthält optional nur den Kurznamen, keine GPS-Daten und keine ODbL-Attribution; der HTML-Footer und die Resources weisen weiterhin auf OpenStreetMap/ODbL hin.
+Workflow: Ortssuche → rechteckiger Ausschnitt (Breite × Höhe in m) und Ausgabebreite in mm → Layer und physische Schneidegeometrie einstellen → Live-Vorschau → Zweiblatt-Export → Import in xTool Studio → Holz → Laser. Stilreferenz (vom User als verbindlich genannt): Etsy-"Wood City"-Produkte — minimalistische Straßenkarten auf Holz, oft mit Stadtname; konkret freigegeben ist der Bild-Look des Walthamstow-Referenzbildes aus dem User-Chat (schwarze Oberseite, Straßen als Material-Stege mit Klassenbreiten, ausgesparte Blöcke/Gewässer, breiter Rahmen, Namensschild mit Serife). Der freigegebene private Export enthält optional nur den Kurznamen, keine GPS-Daten und keine ODbL-Attribution; der HTML-Footer und die Resources weisen weiterhin auf OpenStreetMap/ODbL hin.
 
 ## Capabilities and Constraints
 
 - Fünf Layer (Straßen, Gewässer, Gebäude, Parks, Bahnlinien), einzeln schaltbar; Standard-Ansicht: nur Straßen + Wasser (minimalistischer Etsy-Look)
 - Oberseite standardmäßig 3 mm Lindensperrholz (Material ID 1); separate, nur schneidende Rückseite aus Wellpappe (ID 1424, 3,5 mm), je Seite 1 mm kleiner
-- Lineare Layer werden zu Stegen (0,8–2,0 mm, Standard 1,2 mm); geschlossene Gebäude und Parks bleiben solide Inseln
-- Rahmen 2–10 mm (Standard 3 mm) direkt an der Schnittkante, ohne Schraffur oder Rahmen gravieren; Lücken bis 3 mm werden überbrückt, nicht erreichbare Komponenten mit Preview-Warnung weggelassen
-- Optionaler Stadtname ausschließlich als kurze Ortsbezeichnung mittig im unteren Rahmen; kein GPS und keine ODbL-Attribution in den privaten Exportdateien
-- Exportformate in dieser Reihenfolge: .xcs zuerst, dann .xs, dann SVG; jedes Format als eigenes Oberseiten-/Rückseitenpaar mit unterschiedlichen Dateinamen; mm-genau; Größe frei einstellbar plus Presets (10×10, 20×20, 30×30 cm)
+- Bild-Look (verbindlich seit Grilling-Runde zum Walthamstow-Referenzbild): Straßen und Bahnlinien werden zu Stegen, deren Breite der OSM-Straßenklasse folgt (Hauptstraßen 2,4 mm, tertiary 1,8 mm, Wohnstraßen 1,4 mm, Service/Feldwege 1,0 mm bei Faktor 1), global skaliert mit genau einem Breitenfaktor 0,5–2,0 (Standard 1); geschlossene Gebäude bleiben solide Inseln; Gewässer und Parks werden als Negativfläche ausgeschnitten (fallen heraus, helle Rückseite scheint durch)
+- Rahmen 2–10 mm (Standard 6 mm) direkt an der Schnittkante, ohne Schraffur oder Rahmen gravieren; Lücken bis 3 mm werden überbrückt, nicht erreichbare Komponenten mit Preview-Warnung weggelassen
+- Optionaler Stadtname ausschließlich als kurze Ortsbezeichnung mittig am unteren Rahmen: integrierte Schild-Verbreiterung des Rahmens nach innen, Buchstaben als Kontur-Ausschnitt in Serife (eingebettetes DejaVu-Serif-Subset via ttf-parser), Zähler (a, o, h, m …) bleiben über 0,6-mm-Stegbrücken angebunden; kein GPS und keine ODbL-Attribution in den privaten Exportdateien
+- Exportformate in dieser Reihenfolge: .xcs zuerst, dann .xs, dann SVG; jedes Format als eigenes Oberseiten-/Rückseitenpaar mit unterschiedlichen Dateinamen; mm-genau; Kartenausschnitt rechteckig (Breite × Höhe in Metern, Presets 1000/2000/5000 je Seite), Ausgabebreite frei einstellbar plus Presets (100/200/300 mm), Ausgabehöhe folgt dem Ausschnitt-Seitenverhältnis (z. B. 30×20 cm = 3000×2000 m + 300 mm)
 - Live-Vorschau rendert aus denselben Vektordaten wie der Export (WYSIWYG, kein Tile-Server)
 - Kein Login, keine Datenbank, lokaler Betrieb als ein Binary; Backend proxyt OSM-APIs mit In-Memory-Cache und Rate-Limit (Nominatim-Policy: Proxy + Caching Pflicht, max. 1 Anfrage/s pro Anwendung)
 - Technische Spec des Users: Rust only, wenige Crates (jeweils latest stable), alle statischen Dateien ins Binary eingebettet, RustTLS statt OpenSSL, `tracing` statt `println!`, kein `unwrap`/`expect` in Nicht-Test-Code, actionable Fehler in der UI, kleine fokussierte Dateien ohne tiefe Modul-Verschachtelung, SOLID, YAGNI, TDD/BDD, `cargo fmt` + `cargo clippy` Pflicht am Ende
 
 ## Brand Commitments
 
-Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL; die Attribution bleibt im HTML-Footer und in den Resources erhalten, nicht im freigegebenen privaten Export. Verbindliche Stilreferenz für die Export-Ergebnisse: Etsy-"Wood City"-Holzkarten (vom User genannt). **UI-Stil gepinnt** (User-Worte: "für den style folge einfach"): Apple Human Interface Guidelines — https://developer.apple.com/design/human-interface-guidelines/materials und https://developer.apple.com/design/ — inkl. Materials (Glas/Blur), System-Font-Space und Apple-Designsprache für die Web-UI.
+Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL; die Attribution bleibt im HTML-Footer und in den Resources erhalten, nicht im freigegebenen privaten Export. Verbindliche Stilreferenz für die Export-Ergebnisse: Etsy-"Wood City"-Holzkarten (vom User genannt), konkret der Bild-Look des Walthamstow-Referenzbildes (User-Chat, in Grilling-Runden freigegeben). **UI-Stil gepinnt** (User-Worte: "für den style folge einfach"): Apple Human Interface Guidelines — https://developer.apple.com/design/human-interface-guidelines/materials und https://developer.apple.com/design/ — inkl. Materials (Glas/Blur), System-Font-Space und Apple-Designsprache für die Web-UI.
 
 ## Evidence on Hand
 
@@ -48,6 +48,7 @@ Name: **laser-city**. Code-Lizenz: MIT. OSM-Daten stehen unter ODbL; die Attribu
 - xTool Studio unterstützt laut FAQ sowohl .xcs als auch .xs: https://www.xtool.com/pages/software
 - .xcs-Format-Doku der Community: https://kerfview.com/xcs-file-format/ ; Python-Referenz-Writer: github.com/whodafloater/xtool_xcs, github.com/RichardMcQuiston01/unofficial-xcs-writer-py
 - Etsy-Suche "wood city" als Stilreferenz (automatisierter Abruf blockiert; Beschreibung stammt vom User)
+- Walthamstow-Referenzbild (User-Chat) als konkreter Bild-Look: klassenbasierte Straßenbreiten, Negativflächen für Wasser/Parks, 6-mm-Rahmen, integrierte Namensschild-Verbreiterung mit ausgestanzter Serife
 
 ## Product Principles
 
