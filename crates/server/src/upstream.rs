@@ -19,6 +19,9 @@ const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs
 pub struct WayData {
     pub id: u64,
     pub geometry: Vec<LatLon>,
+    /// Value of the OSM `highway` tag (road class), `None` when the way
+    /// has no tags or no `highway` tag.
+    pub highway: Option<String>,
 }
 
 /// Error while accessing the upstream (network, HTTP status, parsing).
@@ -150,6 +153,10 @@ impl UreqUpstream {
             .map(|way| WayData {
                 id: way.id,
                 geometry: way.geometry.clone().unwrap_or_default(),
+                highway: way
+                    .tags
+                    .as_ref()
+                    .and_then(|tags| tags.get("highway").cloned()),
             })
             .collect())
     }
@@ -271,10 +278,10 @@ mod tests {
         );
         let bbox = LatLonBbox::new(52.52, 13.404, 52.521, 13.405).expect("valid bbox");
 
-        // Layer::Text has no Overpass filter, so query building fails before
-        // any network access happens.
+        // Layer::Cutout has no Overpass filter (it is generated
+        // client-side), so query building fails before any network access.
         let error = upstream
-            .fetch_layer(&bbox, Layer::Text)
+            .fetch_layer(&bbox, Layer::Cutout)
             .expect_err("a filterless layer cannot build an Overpass query");
 
         let message = error.to_string();
@@ -476,5 +483,36 @@ mod tests {
 
         server.join().expect("test server thread");
         assert_eq!(ways.len(), 2);
+    }
+
+    #[test]
+    fn given_ways_with_and_without_highway_tag_when_fetching_layer_then_class_is_mapped() {
+        let body = r#"{
+            "elements": [
+                {
+                    "type": "way",
+                    "id": 1,
+                    "tags": { "highway": "residential", "name": "Testweg" },
+                    "geometry": [ { "lat": 52.52, "lon": 13.404 } ]
+                },
+                {
+                    "type": "way",
+                    "id": 2,
+                    "geometry": [ { "lat": 52.521, "lon": 13.405 } ]
+                }
+            ]
+        }"#;
+        let (url, server) = serve_once("application/json", body);
+        let upstream = UreqUpstream::new("http://127.0.0.1:9", &url, "laser-city-test");
+        let bbox = LatLonBbox::new(52.52, 13.404, 52.521, 13.405).expect("valid bbox");
+
+        let ways = upstream
+            .fetch_layer(&bbox, Layer::Roads)
+            .expect("the local test server supplies the ways");
+
+        server.join().expect("test server thread");
+        assert_eq!(ways.len(), 2);
+        assert_eq!(ways[0].highway.as_deref(), Some("residential"));
+        assert_eq!(ways[1].highway.as_deref(), None);
     }
 }

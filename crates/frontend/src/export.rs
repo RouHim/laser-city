@@ -190,11 +190,12 @@ mod tests {
                                 lon: 13.5,
                             },
                         ],
+                        highway: None,
                     }],
                 }],
             },
             enabled: [Layer::Roads].into_iter().collect(),
-            web_width_mm: 1.2,
+            width_factor: 1.0,
             frame_width_mm: 3.0,
             city_name: None,
             material: None,
@@ -218,7 +219,8 @@ mod tests {
         assert_eq!(pair.top.mime_type, "image/svg+xml");
         let top = String::from_utf8(pair.top.content).expect("top SVG is UTF-8");
         let backing = String::from_utf8(pair.backing.content).expect("backing SVG is UTF-8");
-        assert!(top.contains("layer-text"));
+        // The plaque letters are cut geometry, so there is no text layer.
+        assert!(!top.contains("layer-text"));
         assert!(top.contains("layer-cutout"));
         assert!(!backing.contains("layer-text"));
         assert!(backing.contains("layer-cutout"));
@@ -243,7 +245,9 @@ mod tests {
                     })
             );
             assert!(pair.backing.filename.contains("-backing."));
-            assert!(top.contains("\"processingType\":\"VECTOR_ENGRAVING\""));
+            // The top sheet only ever cuts: the plaque letters are cut
+            // geometry, not an engraving.
+            assert!(!top.contains("\"processingType\":\"VECTOR_ENGRAVING\""));
             assert!(top.contains("\"processingType\":\"VECTOR_CUTTING\""));
             assert!(top.contains("\"material\":1"));
             assert!(!backing.contains("\"processingType\":\"VECTOR_ENGRAVING\""));
@@ -253,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn given_overlong_city_name_when_building_pair_then_warning_is_returned_without_text() {
+    fn given_overlong_city_name_when_building_pair_then_warning_is_returned_without_plaque() {
         let mut input = text_only_input();
         input.width_mm = 40.0;
         input.city_name =
@@ -263,7 +267,11 @@ mod tests {
             .expect("overlong name is non-fatal");
         let top = String::from_utf8(pair.top.content).expect("top SVG is UTF-8");
 
-        assert!(!pair.warnings.is_empty());
+        assert!(
+            pair.warnings
+                .iter()
+                .any(|warning| warning.contains("Der Stadtname passt nicht auf die Karte"))
+        );
         assert!(!top.contains("layer-text"));
         assert!(top.contains("layer-cutout"));
     }

@@ -36,16 +36,33 @@ impl LatLonBbox {
     }
 
     /// Builds a square excerpt around a center (`lat`/`lon`) with edge
-    /// length `span_m` in meters. The longitude span is corrected by
-    /// cos(lat) so that both edges are equally long in meters.
+    /// length `span_m` in meters. Delegates to
+    /// [`LatLonBbox::around_center_rect`] with equal spans.
     pub fn around_center(lat: f64, lon: f64, span_m: f64) -> Result<Self, GeoError> {
-        if !span_m.is_finite() || span_m <= 0.0 {
-            return Err(GeoError::InvalidSpanM(span_m));
+        Self::around_center_rect(lat, lon, span_m, span_m)
+    }
+
+    /// Builds a rectangular excerpt around a center (`lat`/`lon`) with
+    /// independent edge lengths: `span_width_m` east-west and
+    /// `span_height_m` north-south, both in meters. The longitude span
+    /// is corrected by cos(lat) so that both edges match their meter
+    /// lengths.
+    pub fn around_center_rect(
+        lat: f64,
+        lon: f64,
+        span_width_m: f64,
+        span_height_m: f64,
+    ) -> Result<Self, GeoError> {
+        if !span_width_m.is_finite() || span_width_m <= 0.0 {
+            return Err(GeoError::InvalidSpanM(span_width_m));
+        }
+        if !span_height_m.is_finite() || span_height_m <= 0.0 {
+            return Err(GeoError::InvalidSpanM(span_height_m));
         }
         const METERS_PER_DEGREE_LAT: f64 = 111_320.0;
-        let half_lat = (span_m / 2.0) / METERS_PER_DEGREE_LAT;
+        let half_lat = (span_height_m / 2.0) / METERS_PER_DEGREE_LAT;
         let cos_lat = lat.to_radians().cos().abs().max(0.01);
-        let half_lon = (span_m / 2.0) / (METERS_PER_DEGREE_LAT * cos_lat);
+        let half_lon = (span_width_m / 2.0) / (METERS_PER_DEGREE_LAT * cos_lat);
         Self::new(
             lat - half_lat,
             lon - half_lon,
@@ -132,6 +149,54 @@ mod tests {
         assert_eq!(
             LatLonBbox::around_center(52.52, 13.405, 0.0),
             Err(GeoError::InvalidSpanM(0.0))
+        );
+    }
+
+    #[test]
+    fn given_equal_spans_when_building_around_center_rect_then_matches_around_center() {
+        let square = LatLonBbox::around_center(52.52, 13.405, 2000.0).expect("valid span");
+        let rect =
+            LatLonBbox::around_center_rect(52.52, 13.405, 2000.0, 2000.0).expect("valid spans");
+
+        assert_eq!(square, rect);
+    }
+
+    #[test]
+    fn given_rectangular_spans_when_building_around_center_rect_then_meter_deltas_match_ratio() {
+        let bbox =
+            LatLonBbox::around_center_rect(52.52, 13.405, 2000.0, 1000.0).expect("valid spans");
+
+        // The center stays the center:
+        assert!(((bbox.south + bbox.north) / 2.0 - 52.52).abs() < 1e-9);
+        assert!(((bbox.west + bbox.east) / 2.0 - 13.405).abs() < 1e-9);
+        // Projected meter deltas: both axes share the same mercator
+        // 1/cos(lat) scale, so the east-west delta is roughly twice the
+        // north-south delta.
+        let extent = bbox.to_extent();
+        let width_m = extent.max_x - extent.min_x;
+        let height_m = extent.max_y - extent.min_y;
+        assert!(
+            (width_m / height_m - 2.0).abs() < 0.02,
+            "width {width_m} m, height {height_m} m"
+        );
+        // Absolute anchor: the north-south delta matches the 1000 m
+        // ground span scaled by the mercator factor at this latitude.
+        let expected_height_m = 1000.0 / 52.52_f64.to_radians().cos();
+        assert!(
+            (height_m - expected_height_m).abs() < 2.0,
+            "height {height_m} m, expected ~{expected_height_m} m"
+        );
+    }
+
+    #[test]
+    fn given_invalid_rect_span_when_building_around_center_rect_then_returns_error() {
+        assert_eq!(
+            LatLonBbox::around_center_rect(52.52, 13.405, 0.0, 1000.0),
+            Err(GeoError::InvalidSpanM(0.0))
+        );
+        assert_eq!(
+            LatLonBbox::around_center_rect(52.52, 13.405, 2000.0, -1.0),
+            Err(GeoError::InvalidSpanM(-1.0))
         );
     }
 }

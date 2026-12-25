@@ -39,7 +39,8 @@ fn push_layer(
     }
 }
 
-/// Builds the top sheet with cut paths and optional city-name engraving.
+/// Builds the top sheet with cut paths. The city-name plaque is part
+/// of the cut geometry: its letter ink is cut out like any other waste.
 pub fn top_sheet(canvas: &MmCanvas, geometry: &CutoutGeometry) -> Result<CutoutSheet, GeoError> {
     if (canvas.width_mm() - geometry.width_mm).abs() > 0.001
         || (canvas.height_mm() - geometry.height_mm).abs() > 0.001
@@ -54,12 +55,6 @@ pub fn top_sheet(canvas: &MmCanvas, geometry: &CutoutGeometry) -> Result<CutoutS
         canvas,
         LayerStyle::defaults(Layer::Cutout),
         &geometry.top_cut_paths,
-    );
-    push_layer(
-        &mut layers,
-        canvas,
-        LayerStyle::defaults(Layer::Text),
-        &geometry.text_paths,
     );
     if layers.is_empty() {
         return Err(GeoError::NoLayersSelected);
@@ -170,18 +165,16 @@ mod tests {
         let backing_svg = generate_svg(&backing.canvas, &backing.layers, &options);
 
         assert!(top_svg.contains("layer-cutout"));
-        assert!(top_svg.contains("layer-text"));
         assert!(top_svg.contains(" Z"));
         assert!(!top_svg.contains("OpenStreetMap"));
         assert!(!top_svg.contains("GPS"));
         assert!(backing_svg.contains("width=\"38mm\""));
         assert!(backing_svg.contains("height=\"28mm\""));
         assert!(backing_svg.contains("layer-cutout"));
-        assert!(!backing_svg.contains("layer-text"));
     }
 
     #[test]
-    fn given_cutout_geometry_when_generating_xcs_then_top_engraves_name_and_backing_only_cuts() {
+    fn given_cutout_geometry_when_generating_xcs_then_both_sheets_only_cut() {
         let geometry = geometry();
         let top = top_sheet(&canvas(40.0, 30.0), &geometry).expect("top sheet");
         let backing = backing_sheet(&geometry).expect("backing sheet");
@@ -199,12 +192,7 @@ mod tests {
         assert!(
             top_processing
                 .iter()
-                .any(|entry| entry[1]["processingType"] == "VECTOR_CUTTING")
-        );
-        assert!(
-            top_processing
-                .iter()
-                .any(|entry| entry[1]["processingType"] == "VECTOR_ENGRAVING")
+                .all(|entry| entry[1]["processingType"] == "VECTOR_CUTTING")
         );
         assert!(
             backing_processing
@@ -238,7 +226,7 @@ mod tests {
 
         assert_ne!(top_bytes, backing_bytes);
         assert!(top_content.contains("VECTOR_CUTTING"));
-        assert!(top_content.contains("VECTOR_ENGRAVING"));
+        assert!(!top_content.contains("VECTOR_ENGRAVING"));
         assert!(backing_content.contains("VECTOR_CUTTING"));
         assert!(!backing_content.contains("VECTOR_ENGRAVING"));
         assert!(backing_content.contains("\"material\":1424"));

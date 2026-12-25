@@ -26,7 +26,7 @@ pub fn build_overpass_query(bbox: &LatLonBbox, layers: &[Layer]) -> Result<Strin
         }
     }
     if filter_count == 0 {
-        // Only layers without Overpass filters (e.g. Text): nothing to query.
+        // Only layers without Overpass filters (e.g. Cutout): nothing to query.
         return Err(GeoError::NoLayersSelected);
     }
     query.push_str(");\nout geom;");
@@ -79,8 +79,8 @@ mod tests {
 
     #[test]
     fn given_only_filterless_layer_when_building_query_then_returns_error() {
-        // Text is generated client-side and has no Overpass filter.
-        let result = build_overpass_query(&berlin_bbox(), &[Layer::Text]);
+        // Cutout is generated client-side and has no Overpass filter.
+        let result = build_overpass_query(&berlin_bbox(), &[Layer::Cutout]);
 
         assert_eq!(result, Err(GeoError::NoLayersSelected));
     }

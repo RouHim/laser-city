@@ -9,9 +9,11 @@ This repository vendors or embeds the following third-party works:
 - **Inter font** (`crates/frontend/InterVariable.woff2`), by The Inter Project
   Authors, https://github.com/rsms/inter — SIL Open Font License 1.1, see
   `crates/frontend/OFL.txt`.
-- **Hershey fonts** (`crates/shared/src/futural.jhf`), created by Dr. A. V.
-  Hershey at the U.S. National Bureau of Standards (1967), JHF format by
-  James Hurt — public domain. Distributed via
-  https://github.com/kamalmostafa/hershey-fonts.
+- **DejaVu Serif font** (`crates/shared/src/dejavu_serif_subset.ttf`, a
+  Latin-1 subset of DejaVu Serif 2.37 created with fontTools
+  `pyftsubset`), by the DejaVu project, https://dejavu-fonts.github.io/
+  — Bitstream Vera Fonts Copyright (permissive license, see
+  `crates/shared/src/dejavu_serif_LICENSE.txt`); DejaVu changes are in
+  the public domain. Used for the city-name plaque outline text.
 
 All other code in this repository is MIT licensed, see `LICENSE`.

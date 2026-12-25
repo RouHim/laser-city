@@ -2,11 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The five map layers of laser-city, plus generated export layers.
+/// The five map layers of laser-city, plus the generated cut layer.
 ///
-/// `Text` and `Cutout` are deliberately NOT part of [`Layer::ALL`]: they
-/// are not map layers (no Overpass filter, no UI checkbox, never sent to
-/// the API), but generated layers for engraving and physical cut paths.
+/// `Cutout` is deliberately NOT part of [`Layer::ALL`]: it is not a map
+/// layer (no Overpass filter, no UI checkbox, never sent to the API),
+/// but the generated layer for physical cut paths. The city-name plaque
+/// is part of the cut geometry and needs no layer of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layer {
@@ -15,7 +16,6 @@ pub enum Layer {
     Buildings,
     Parks,
     Railways,
-    Text,
     Cutout,
 }
 
@@ -76,7 +76,6 @@ impl Layer {
             Self::Buildings => "#6d4c41",
             Self::Parks => "#2e7d32",
             Self::Railways => "#616161",
-            Self::Text => "#000000",
             Self::Cutout => CUT_FRAME_COLOR,
         }
     }
@@ -111,13 +110,12 @@ impl Layer {
             Self::Buildings => "buildings",
             Self::Parks => "parks",
             Self::Railways => "railways",
-            Self::Text => "text",
             Self::Cutout => "cutout",
         }
     }
 
     /// Overpass filters for this layer (ways only in v1), without the
-    /// bounding-box suffix. `Text` is generated client-side and has none.
+    /// bounding-box suffix. `Cutout` is generated client-side and has none.
     pub fn overpass_filters(&self) -> &'static [&'static str] {
         match self {
             Self::Roads => &["way[\"highway\"]"],
@@ -125,7 +123,7 @@ impl Layer {
             Self::Buildings => &["way[\"building\"]"],
             Self::Parks => &["way[\"leisure\"=\"park\"]", "way[\"landuse\"=\"grass\"]"],
             Self::Railways => &["way[\"railway\"~\"^(rail|light_rail|subway|tram)$\"]"],
-            Self::Text | Self::Cutout => &[],
+            Self::Cutout => &[],
         }
     }
 }
@@ -249,26 +247,6 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Layer>("\"water\"").expect("deserializable"),
             Layer::Water
-        );
-    }
-
-    #[test]
-    fn given_text_layer_when_reading_defaults_then_generated_layer_without_filter() {
-        // Text is not a map layer: not in ALL, no filter, not enabled by
-        // default, but with its own slug/color for the export pipeline.
-        assert!(!Layer::ALL.contains(&Layer::Text));
-        assert_eq!(Layer::ALL.len(), 5);
-        assert_eq!(Layer::Text.id_slug(), "text");
-        assert_eq!(Layer::Text.color(), "#000000");
-        assert!(Layer::Text.overpass_filters().is_empty());
-        assert!(!Layer::Text.is_enabled_by_default());
-        assert_eq!(
-            Layer::Text.default_operation(),
-            LaserOperation::VectorEngrave
-        );
-        assert_eq!(
-            serde_json::to_string(&Layer::Text).expect("serializable"),
-            "\"text\""
         );
     }
 }
