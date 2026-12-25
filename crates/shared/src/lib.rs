@@ -22,6 +22,7 @@ pub mod osm_model;
 pub mod outline_text;
 pub mod overpass_query;
 pub mod path_data;
+mod plaque_layout;
 pub mod road_class;
 pub mod svg_generator;
 pub mod xcs_writer;

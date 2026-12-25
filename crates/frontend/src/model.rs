@@ -18,7 +18,7 @@ use laser_city_shared::material::{XcsMaterial, find_material};
 use laser_city_shared::mm_canvas::MmCanvas;
 use laser_city_shared::osm_model::LatLon;
 
-use crate::dto::{BboxDto, GeocodeResult, MapResponse};
+use crate::dto::{BboxDto, GeocodeResult, MapResponse, WayDto};
 
 /// State of the place search.
 #[derive(Clone, Debug, PartialEq)]
@@ -100,12 +100,12 @@ fn parse_range(
 ) -> Result<f64, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err(format!("Bitte einen Wert für {label} eingeben."));
+        return Err(format!("Bitte einen Wert für „{label}“ eingeben."));
     }
     let normalized = trimmed.replace(',', ".");
     let value: f64 = normalized
         .parse()
-        .map_err(|_| format!("„{trimmed}“ ist kein gültiger Wert für {label}."))?;
+        .map_err(|_| format!("„{trimmed}“ ist kein gültiger Wert für „{label}“."))?;
     if !value.is_finite() || value < minimum || value > maximum {
         let minimum = minimum.to_string().replace('.', ",");
         let maximum = maximum.to_string().replace('.', ",");
@@ -383,6 +383,19 @@ pub fn build_canvas(bbox: &BboxDto, width_mm: f64) -> Result<MmCanvas, String> {
 ///
 /// Only considers enabled layers and discards ways with fewer than two
 /// coordinates (not usable for the laser).
+/// Converts one way's DTO geometry into shared LatLon coordinates.
+/// Shared by [`build_layer_paths`] and the cutout input assembly so both
+/// project identical data (WYSIWYG between preview and export).
+pub fn way_coordinates(way: &WayDto) -> Vec<LatLon> {
+    way.geometry
+        .iter()
+        .map(|point| LatLon {
+            lat: point.lat,
+            lon: point.lon,
+        })
+        .collect()
+}
+
 pub fn build_layer_paths(response: &MapResponse, enabled: &HashSet<Layer>) -> Vec<LayerPaths> {
     response
         .layers
@@ -394,23 +407,13 @@ pub fn build_layer_paths(response: &MapResponse, enabled: &HashSet<Layer>) -> Ve
                 .ways
                 .iter()
                 .filter(|way| way.geometry.len() >= 2)
-                .map(|way| {
-                    let coordinates: Vec<LatLon> = way
-                        .geometry
-                        .iter()
-                        .map(|point| LatLon {
-                            lat: point.lat,
-                            lon: point.lon,
-                        })
-                        .collect();
-                    project_path(&coordinates)
-                })
+                .map(|way| project_path(&way_coordinates(way)))
                 .collect(),
         })
         .collect()
 }
 
-/// Returns the short place name used by the physical city-name engraving.
+/// Returns the short place name used for the physical city-name plaque.
 pub fn short_place_name(display_name: &str) -> String {
     display_name
         .split(',')

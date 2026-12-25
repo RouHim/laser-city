@@ -1,13 +1,6 @@
 ---
 version: 1
 slug: "crates-frontend-src-card-settings-rs"
-primary_target: "crates-frontend-src-card-settings-rs"
-related_targets: []
----
-
----
-version: 1
-slug: "crates-frontend-src-card-settings-rs"
 primary_target: "crates/frontend/src/card_settings.rs"
 related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/cutout_model.rs","crates/frontend/style.css"]
 ---

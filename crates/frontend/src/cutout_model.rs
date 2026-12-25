@@ -7,12 +7,13 @@ use laser_city_shared::cutout_geometry::{
 use laser_city_shared::geometry::project_path;
 use laser_city_shared::layer::Layer;
 use laser_city_shared::mm_canvas::{MmCanvas, MmPoint};
-use laser_city_shared::osm_model::LatLon;
 use laser_city_shared::road_class;
 use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
 
 use crate::dto::WayDto;
-use crate::model::{ExportInput, PreviewData, build_canvas, build_layer_paths, geo_error_message};
+use crate::model::{
+    ExportInput, PreviewData, build_canvas, build_layer_paths, geo_error_message, way_coordinates,
+};
 
 fn is_closed(path: &[MmPoint]) -> bool {
     path.first().zip(path.last()).is_some_and(|(first, last)| {
@@ -28,15 +29,7 @@ fn has_drawable_segment(path: &[MmPoint]) -> bool {
 /// Projects one way's geometry into millimeter canvas space, exactly
 /// like [`build_layer_paths`] does.
 fn project_way_mm(way: &WayDto, canvas: &MmCanvas) -> Vec<MmPoint> {
-    let coordinates: Vec<LatLon> = way
-        .geometry
-        .iter()
-        .map(|point| LatLon {
-            lat: point.lat,
-            lon: point.lon,
-        })
-        .collect();
-    project_path(&coordinates)
+    project_path(&way_coordinates(way))
         .iter()
         .map(|point| canvas.project(*point))
         .collect()
@@ -100,7 +93,7 @@ pub fn build_cutout_input(input: &ExportInput, canvas: &MmCanvas) -> Result<Cuto
         .is_some_and(|name| !name.trim().is_empty());
     if cutout.linear_paths.is_empty() && cutout.island_paths.is_empty() && !has_city_name {
         return Err(concat!(
-            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. ",
+            "Keine Daten: die gewählten Layer ergeben für diesen Ausschnitt keine schneidbare Geometrie. ",
             "Bitte anderen Ausschnitt oder andere Layer wählen."
         )
         .to_string());
@@ -125,6 +118,11 @@ pub fn warning_messages(geometry: &CutoutGeometry) -> Vec<String> {
             } => {
                 messages.push(format!(
                     "Der Stadtname passt nicht auf die Karte ({width_mm:.1} mm benötigt, verfügbar {available_mm:.1} mm). Bitte einen kürzeren Namen oder einen größeren Ausschnitt wählen."
+                ));
+            }
+            CutoutWarning::CityNameUnsupportedCharacter(character) => {
+                messages.push(format!(
+                    "Der Stadtname enthält das Zeichen „{character}“, das die eingebettete Schrift nicht unterstützt; das Schild wird weggelassen. Bitte einen anderen Namen wählen."
                 ));
             }
         }
@@ -382,7 +380,7 @@ mod tests {
 
         assert_eq!(
             message,
-            "Keine Daten: die gewählten Layer enthalten für diesen Ausschnitt keine Wege. Bitte anderen Ausschnitt oder andere Layer wählen."
+            "Keine Daten: die gewählten Layer ergeben für diesen Ausschnitt keine schneidbare Geometrie. Bitte anderen Ausschnitt oder andere Layer wählen."
         );
     }
 }

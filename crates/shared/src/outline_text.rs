@@ -9,8 +9,8 @@
 //!
 //! The embedded font is a Latin-1 subset of DejaVu Serif (see
 //! `dejavu_serif_LICENSE.txt` and `THIRD_PARTY_NOTICES.md`), parsed with
-//! `ttf-parser`. Parsing happens on every call, like the former Hershey
-//! font loading: no global state, wasm-safe.
+//! `ttf-parser`. Parsing happens on every call: no global state,
+//! wasm-safe.
 
 use ttf_parser::{Face, OutlineBuilder};
 
@@ -51,17 +51,29 @@ pub fn render_outline_text(
                 "character '{character}' is not supported by the embedded font"
             )));
         };
-        if let Some(advance) = face.glyph_hor_advance(glyph_id) {
-            let _ = face.outline_glyph(glyph_id, &mut builder);
-            pen_x_units += f64::from(advance);
-            builder.set_pen_x(pen_x_units);
-        }
+        let advance = face.glyph_hor_advance(glyph_id).ok_or_else(|| {
+            GeoError::ExportFailed(format!(
+                "character '{character}' has no horizontal advance in the embedded font"
+            ))
+        })?;
+        let _ = face.outline_glyph(glyph_id, &mut builder);
+        pen_x_units += f64::from(advance);
+        builder.set_pen_x(pen_x_units);
     }
     let rings = builder.finish();
     if rings.is_empty() {
         return Ok(Vec::new());
     }
     union_rings(&rings)
+}
+
+/// Returns the first character of `text` that the embedded font cannot
+/// render, so callers can omit the text non-fatally instead of failing
+/// the whole export.
+pub fn unsupported_character(text: &str) -> Option<char> {
+    let face = Face::parse(FONT_DATA, 0).ok()?;
+    text.chars()
+        .find(|character| face.glyph_index(*character).is_none())
 }
 
 /// The cap height in font units, measured on the capital `H` so the
@@ -91,7 +103,6 @@ struct ContourCollector {
     pen_x_units: f64,
     rings: Vec<Vec<MmPoint>>,
     current: Vec<MmPoint>,
-    contour_start_units: (f64, f64),
     position_units: (f64, f64),
 }
 
@@ -103,7 +114,6 @@ impl ContourCollector {
             pen_x_units: 0.0,
             rings: Vec::new(),
             current: Vec::new(),
-            contour_start_units: (0.0, 0.0),
             position_units: (0.0, 0.0),
         }
     }
@@ -147,7 +157,6 @@ impl OutlineBuilder for ContourCollector {
     fn move_to(&mut self, x: f32, y: f32) {
         self.close_contour();
         let point = (f64::from(x), f64::from(y));
-        self.contour_start_units = point;
         self.position_units = point;
         self.current.push(self.to_mm(point));
     }
@@ -190,9 +199,10 @@ impl OutlineBuilder for ContourCollector {
     }
 
     fn close(&mut self) {
-        // The contour is closed implicitly by `close_contour`; the
-        // start point already anchors the ring.
-        let _ = self.contour_start_units;
+        // Rings are closed implicitly by `close_contour` (called here,
+        // on the next `move_to`, and in `finish`); repeated calls are
+        // no-ops because the current contour is taken after pushing.
+        self.close_contour();
     }
 }
 
@@ -334,6 +344,14 @@ mod tests {
             .expect_err("Ł is outside the Latin-1 subset");
 
         assert!(error.to_string().contains('Ł'));
+    }
+
+    #[test]
+    fn given_text_when_checking_support_then_first_unsupported_character_is_found() {
+        assert_eq!(unsupported_character("Berlin"), None);
+        assert_eq!(unsupported_character("Müller"), None);
+        assert_eq!(unsupported_character("Łódź"), Some('Ł'));
+        assert_eq!(unsupported_character("Gdańsk"), Some('ń'));
     }
 
     #[test]
