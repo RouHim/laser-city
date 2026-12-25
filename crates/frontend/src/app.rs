@@ -18,7 +18,7 @@ use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
     MapState, PreviewState, SearchState, build_bbox_around, collect_cutout_export_input,
-    default_enabled_layers, parse_frame_width_mm, parse_span_m, parse_web_width_mm, parse_width_mm,
+    default_enabled_layers, parse_frame_width_mm, parse_span_m, parse_width_factor, parse_width_mm,
 };
 
 #[component]
@@ -27,11 +27,12 @@ pub fn App() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let search_state = RwSignal::new(SearchState::Idle);
     let place = RwSignal::new(None::<GeocodeResult>);
-    let span_m = RwSignal::new("2000".to_string());
+    let span_width_input = RwSignal::new("2000".to_string());
+    let span_height_input = RwSignal::new("2000".to_string());
     let width_input = RwSignal::new("200".to_string());
     let enabled = RwSignal::new(default_enabled_layers());
-    let web_width_input = RwSignal::new("1.2".to_string());
-    let frame_width_input = RwSignal::new("3".to_string());
+    let width_factor_input = RwSignal::new("1".to_string());
+    let frame_width_input = RwSignal::new("6".to_string());
     let city_name_enabled = RwSignal::new(true);
     let material_id = RwSignal::new(Some(1));
     let map_state = RwSignal::new(MapState::Idle);
@@ -47,7 +48,8 @@ pub fn App() -> impl IntoView {
 
         let current_place = place.get();
         let current_enabled = enabled.get();
-        let span_raw = span_m.get();
+        let span_width_raw = span_width_input.get();
+        let span_height_raw = span_height_input.get();
         let Some(current_place) = current_place else {
             map_state.set(MapState::Idle);
             return;
@@ -58,11 +60,19 @@ pub fn App() -> impl IntoView {
         }
         // Invalid span input: do not load; the preview memo shows the
         // actionable error message.
-        let Ok(span_value) = parse_span_m(&span_raw) else {
+        let (Ok(span_width_value), Ok(span_height_value)) = (
+            parse_span_m(&span_width_raw),
+            parse_span_m(&span_height_raw),
+        ) else {
             map_state.set(MapState::Idle);
             return;
         };
-        let bbox = match build_bbox_around(&current_place, span_value) {
+        let bbox = match build_bbox_around(
+            current_place.lat,
+            current_place.lon,
+            span_width_value,
+            span_height_value,
+        ) {
             Ok(bbox) => bbox,
             Err(message) => {
                 map_state.set(MapState::Error(message));
@@ -117,7 +127,8 @@ pub fn App() -> impl IntoView {
             // Discard stale responses: only apply them if the selection
             // (place, excerpt, layers) still matches the request.
             let still_current = place.get().as_ref() == Some(&current_place)
-                && span_m.get() == span_raw
+                && span_width_input.get() == span_width_raw
+                && span_height_input.get() == span_height_raw
                 && enabled.get() == current_enabled;
             if !still_current {
                 return;
@@ -138,10 +149,13 @@ pub fn App() -> impl IntoView {
         if let Err(message) = parse_width_mm(&width_input.get()) {
             return PreviewState::Error(message);
         }
-        if let Err(message) = parse_span_m(&span_m.get()) {
+        if let Err(message) = parse_span_m(&span_width_input.get()) {
             return PreviewState::Error(message);
         }
-        if let Err(message) = parse_web_width_mm(&web_width_input.get()) {
+        if let Err(message) = parse_span_m(&span_height_input.get()) {
+            return PreviewState::Error(message);
+        }
+        if let Err(message) = parse_width_factor(&width_factor_input.get()) {
             return PreviewState::Error(message);
         }
         if let Err(message) = parse_frame_width_mm(&frame_width_input.get()) {
@@ -158,10 +172,11 @@ pub fn App() -> impl IntoView {
                 let input = collect_cutout_export_input(
                     Some(&current_place),
                     &width_input.get(),
-                    &span_m.get(),
+                    &span_width_input.get(),
+                    &span_height_input.get(),
                     &MapState::Ready(response),
                     &current_enabled,
-                    &web_width_input.get(),
+                    &width_factor_input.get(),
                     &frame_width_input.get(),
                     city_name_enabled.get(),
                     material_id.get(),
@@ -188,20 +203,22 @@ pub fn App() -> impl IntoView {
                 <div class="controls">
                     <SearchCard query=query search_state=search_state place=place />
                     <SettingsCard
-                        span_m=span_m
+                        span_width_input=span_width_input
+                        span_height_input=span_height_input
                         width_input=width_input
                         enabled=enabled
-                        web_width_input=web_width_input
+                        width_factor_input=width_factor_input
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
                     />
                     <ExportCard
                         place=place
-                        span_m=span_m
+                        span_width_input=span_width_input
+                        span_height_input=span_height_input
                         width_input=width_input
                         map_state=map_state
                         enabled=enabled
-                        web_width_input=web_width_input
+                        width_factor_input=width_factor_input
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
                         material_id=material_id

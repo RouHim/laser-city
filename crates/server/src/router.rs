@@ -106,6 +106,7 @@ mod tests {
                         lon: 13.405_0,
                     },
                 ],
+                highway: Some("tertiary".to_string()),
             }])
         }
     }
@@ -296,6 +297,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         assert_eq!(json["layers"][0]["layer"], "roads");
         assert_eq!(json["layers"][0]["ways"][0]["id"], 4_773_465);
+        assert_eq!(json["layers"][0]["ways"][0]["highway"], "tertiary");
         assert_eq!(
             json["layers"][0]["ways"][0]["geometry"]
                 .as_array()

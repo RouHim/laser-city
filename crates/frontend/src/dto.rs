@@ -43,6 +43,10 @@ pub struct LatLonDto {
 pub struct WayDto {
     pub id: u64,
     pub geometry: Vec<LatLonDto>,
+    /// OSM `highway` tag value of the way; `null` when the way has no
+    /// such tag (e.g. waterways or buildings).
+    #[serde(default)]
+    pub highway: Option<String>,
 }
 
 /// The ways of one layer from `POST /api/map`.
@@ -109,6 +113,21 @@ mod tests {
         assert_eq!(response.layers[0].ways[0].id, 42);
         assert_eq!(response.layers[0].ways[0].geometry.len(), 2);
         assert_eq!(response.layers[0].ways[0].geometry[0].lat, 52.5);
+        // Without a highway field the tag defaults to None.
+        assert_eq!(response.layers[0].ways[0].highway, None);
+    }
+
+    #[test]
+    fn given_map_response_json_with_highway_when_deserializing_then_tag_is_read() {
+        let json = r#"{"layers":[{"layer":"roads","ways":[{"id":42,"highway":"primary","geometry":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41}]},{"id":43,"highway":null,"geometry":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41}]}]}]}"#;
+
+        let response: MapResponse = serde_json::from_str(json).expect("valid json");
+
+        assert_eq!(
+            response.layers[0].ways[0].highway.as_deref(),
+            Some("primary")
+        );
+        assert_eq!(response.layers[0].ways[1].highway, None);
     }
 
     #[test]

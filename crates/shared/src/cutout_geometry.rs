@@ -14,7 +14,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::GeoError;
 use crate::mm_canvas::MmPoint;
-use crate::text_paths::{TextAlign, render_text};
+use crate::outline_text::render_outline_text;
 
 /// Integer coordinates use micrometers, so the smallest supported web
 /// width remains well above Clipper's open-path delta threshold.
@@ -31,28 +31,56 @@ pub struct CutoutPolygon {
     pub holes: Vec<Vec<MmPoint>>,
 }
 
-pub const DEFAULT_WEB_WIDTH_MM: f64 = 1.2;
-pub const DEFAULT_FRAME_WIDTH_MM: f64 = 3.0;
-pub const MIN_WEB_WIDTH_MM: f64 = 0.8;
-pub const MAX_WEB_WIDTH_MM: f64 = 2.0;
+/// Baseline width for bridges between retained components at width
+/// factor 1.0. Bridges scale with the global width factor like webs do.
+pub const BRIDGE_BASE_WIDTH_MM: f64 = 1.2;
+pub const DEFAULT_FRAME_WIDTH_MM: f64 = 6.0;
 pub const MIN_FRAME_WIDTH_MM: f64 = 2.0;
 pub const MAX_FRAME_WIDTH_MM: f64 = 10.0;
+/// Global scaling factor for all web and bridge widths.
+pub const DEFAULT_WIDTH_FACTOR: f64 = 1.0;
+pub const MIN_WIDTH_FACTOR: f64 = 0.5;
+pub const MAX_WIDTH_FACTOR: f64 = 2.0;
+/// Physical limits for one effective web width after factor scaling.
+pub const MIN_EFFECTIVE_WEB_WIDTH_MM: f64 = 0.6;
+pub const MAX_EFFECTIVE_WEB_WIDTH_MM: f64 = 6.0;
+pub const MAX_BRIDGE_WIDTH_MM: f64 = 3.0;
 pub const BACKING_INSET_MM: f64 = 1.0;
 pub const MAX_BRIDGE_GAP_MM: f64 = 3.0;
 
-const TEXT_CAP_HEIGHT_MIN_MM: f64 = 1.0;
-const TEXT_CAP_HEIGHT_MAX_MM: f64 = 4.0;
-const TEXT_FRAME_PADDING_MM: f64 = 1.0;
+const TEXT_CAP_HEIGHT_MIN_MM: f64 = 2.5;
+const TEXT_CAP_HEIGHT_MAX_MM: f64 = 9.0;
+const TEXT_CAP_HEIGHT_ABSOLUTE_MIN_MM: f64 = 1.0;
+const CAP_HEIGHT_WIDTH_RATIO: f64 = 0.028;
+const PLAQUE_PADDING_X_MM: f64 = 2.5;
+const PLAQUE_PADDING_Y_MM: f64 = 2.0;
+const PLAQUE_SIDE_MARGIN_MM: f64 = 2.0;
+/// Bridge width that keeps letter counters (a, o, h, m …) attached to
+/// the plaque after the letter ink is cut out.
+const TEXT_BRIDGE_WIDTH_MM: f64 = 0.6;
+
+/// One linear map feature (road, railway) with its base web width.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinearPath {
+    pub points: Vec<MmPoint>,
+    /// Base web width in millimeters at width factor 1.0, e.g. from
+    /// [`crate::road_class::base_web_width_mm`].
+    pub width_mm: f64,
+}
 
 /// Physical input for one top sheet and its separate backing sheet.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CutoutInput {
     pub width_mm: f64,
     pub height_mm: f64,
-    pub web_width_mm: f64,
+    /// Global scaling factor for all web and bridge widths.
+    pub width_factor: f64,
     pub frame_width_mm: f64,
-    pub linear_paths: Vec<Vec<MmPoint>>,
+    pub linear_paths: Vec<LinearPath>,
     pub island_paths: Vec<Vec<MmPoint>>,
+    /// Closed rings whose area is cut out of retained islands (water,
+    /// parks). They never touch the frame or the linear webs.
+    pub negative_paths: Vec<Vec<MmPoint>>,
     pub city_name: Option<String>,
 }
 
@@ -61,10 +89,11 @@ impl CutoutInput {
         Self {
             width_mm,
             height_mm,
-            web_width_mm: DEFAULT_WEB_WIDTH_MM,
+            width_factor: DEFAULT_WIDTH_FACTOR,
             frame_width_mm: DEFAULT_FRAME_WIDTH_MM,
             linear_paths: Vec::new(),
             island_paths: Vec::new(),
+            negative_paths: Vec::new(),
             city_name: None,
         }
     }
@@ -73,12 +102,16 @@ impl CutoutInput {
 /// Non-fatal conditions that the UI must show before an export.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CutoutWarning {
-    CityNameNeedsWiderFrame { required_mm: f64 },
+    /// The city name does not fit on the canvas even at the smallest
+    /// legible size; `width_mm`/`available_mm` describe the constraining
+    /// dimension (width or height).
     CityNameExceedsCanvas { width_mm: f64, available_mm: f64 },
 }
 
 /// The generated physical geometry. Cut paths are closed MM rings; the
 /// backing has its own smaller canvas and contains no engraving paths.
+/// The city-name plaque is part of the retained top sheet; its letter
+/// ink is cut out, so the letters appear in the backing material.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CutoutGeometry {
     pub width_mm: f64,
@@ -89,7 +122,6 @@ pub struct CutoutGeometry {
     pub backing_width_mm: f64,
     pub backing_height_mm: f64,
     pub backing_cut_paths: Vec<Vec<MmPoint>>,
-    pub text_paths: Vec<Vec<MmPoint>>,
     pub warnings: Vec<CutoutWarning>,
     pub omitted_components: usize,
     pub bridge_count: usize,
@@ -225,6 +257,18 @@ pub fn union_polygons(polygons: &[CutoutPolygon]) -> Result<Vec<CutoutPolygon>, 
     boolean_tree(ClipType::Union, &subjects, &Paths64::new())
 }
 
+/// Unions raw closed rings, resolving outer/hole ownership from the
+/// ring winding via the non-zero fill rule. Unlike
+/// [`union_polygons`], the input winding is preserved, which outline
+/// font rendering relies on to tell counters from outer contours.
+pub(crate) fn union_rings(rings: &[Vec<MmPoint>]) -> Result<Vec<CutoutPolygon>, GeoError> {
+    let mut subjects = Paths64::new();
+    for ring in rings {
+        subjects.push(to_path64(ring)?);
+    }
+    boolean_tree(ClipType::Union, &subjects, &Paths64::new())
+}
+
 /// Subtracts clip polygons from subject polygons, retaining hole ownership.
 pub fn difference_polygons(
     subjects: &[CutoutPolygon],
@@ -298,12 +342,14 @@ fn validate_range(value: f64, minimum: f64, maximum: f64) -> Result<(), GeoError
 }
 
 fn validate_input_budget(input: &CutoutInput) -> Result<(), GeoError> {
-    let path_count = input.linear_paths.len() + input.island_paths.len();
+    let path_count =
+        input.linear_paths.len() + input.island_paths.len() + input.negative_paths.len();
     let point_count = input
         .linear_paths
         .iter()
-        .chain(&input.island_paths)
-        .map(|path| path.len())
+        .map(|path| path.points.len())
+        .chain(input.island_paths.iter().map(Vec::len))
+        .chain(input.negative_paths.iter().map(Vec::len))
         .sum::<usize>();
     if path_count > MAX_INPUT_PATHS || point_count > MAX_INPUT_POINTS {
         return Err(GeoError::GeometryBudgetExceeded(
@@ -618,134 +664,161 @@ fn connect_components(
     Ok((retained, omitted_components, bridge_paths))
 }
 
-struct CityNameLayout {
-    frame_width_mm: f64,
-    text_paths: Vec<Vec<MmPoint>>,
+/// The laid-out city-name plaque: the retained rectangle that widens
+/// the lower frame bar inwards, and the letter ink that is cut out of
+/// it so the backing material shows through as light letters.
+struct PlaqueLayout {
+    /// `None` when the name was omitted (see `warnings`).
+    rect: Option<CutoutPolygon>,
+    ink: Vec<CutoutPolygon>,
     warnings: Vec<CutoutWarning>,
 }
 
-fn text_bounds(paths: &[Vec<MmPoint>]) -> Option<(f64, f64, f64, f64)> {
+fn ink_bounds(polygons: &[CutoutPolygon]) -> Option<(f64, f64, f64, f64)> {
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
-    for point in paths.iter().flatten() {
-        min_x = min_x.min(point.x);
-        min_y = min_y.min(point.y);
-        max_x = max_x.max(point.x);
-        max_y = max_y.max(point.y);
+    for polygon in polygons {
+        for point in &polygon.outer {
+            min_x = min_x.min(point.x);
+            min_y = min_y.min(point.y);
+            max_x = max_x.max(point.x);
+            max_y = max_y.max(point.y);
+        }
     }
-    (min_x.is_finite() && min_y.is_finite() && max_x.is_finite() && max_y.is_finite())
-        .then_some((min_x, min_y, max_x, max_y))
+    (min_x < max_x && min_y < max_y).then_some((min_x, min_y, max_x, max_y))
 }
 
-fn layout_city_name(input: &CutoutInput) -> Result<CityNameLayout, GeoError> {
+fn translate_ink(ink: &[CutoutPolygon], offset_x: f64, offset_y: f64) -> Vec<CutoutPolygon> {
+    ink.iter()
+        .map(|polygon| CutoutPolygon {
+            outer: polygon
+                .outer
+                .iter()
+                .map(|point| MmPoint {
+                    x: point.x + offset_x,
+                    y: point.y + offset_y,
+                })
+                .collect(),
+            holes: polygon
+                .holes
+                .iter()
+                .map(|hole| {
+                    hole.iter()
+                        .map(|point| MmPoint {
+                            x: point.x + offset_x,
+                            y: point.y + offset_y,
+                        })
+                        .collect()
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// Layouts the city-name plaque centered on the lower frame bar.
+///
+/// The plaque is a rectangle flush with the bottom canvas edge that
+/// widens the frame bar inwards; the letter ink is centered inside it.
+/// Long names are shrunk to fit; names that still do not fit are
+/// omitted with a warning. Returns `Ok(None)` when no name is set.
+fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>, GeoError> {
     let Some(name) = input
         .city_name
         .as_deref()
         .map(str::trim)
         .filter(|name| !name.is_empty())
     else {
-        return Ok(CityNameLayout {
-            frame_width_mm: input.frame_width_mm,
-            text_paths: Vec::new(),
-            warnings: Vec::new(),
-        });
+        return Ok(None);
     };
-    let available_width_mm = (input.width_mm - 2.0 * TEXT_FRAME_PADDING_MM).max(0.0);
-    let mut cap_height_mm =
-        (input.width_mm * 0.02).clamp(TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM);
-    let mut rendered = render_text(
-        &[name],
-        cap_height_mm,
-        MmPoint { x: 0.0, y: 0.0 },
-        TextAlign::Left,
-    )
-    .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
-    let Some((mut min_x, mut min_y, mut max_x, mut max_y)) = text_bounds(&rendered) else {
-        return Ok(CityNameLayout {
-            frame_width_mm: input.frame_width_mm,
-            text_paths: Vec::new(),
-            warnings: Vec::new(),
-        });
+    let frame_width_mm = input.frame_width_mm;
+    let available_width_mm = input.width_mm
+        - 2.0 * frame_width_mm
+        - 2.0 * PLAQUE_SIDE_MARGIN_MM
+        - 2.0 * PLAQUE_PADDING_X_MM;
+    // Ink height stays below ~1.5x the cap height (ascenders plus
+    // descenders), so this guard keeps the plaque inside the inner
+    // canvas height.
+    let max_cap_by_height_mm =
+        (input.height_mm - 2.0 * frame_width_mm - 2.0 * PLAQUE_PADDING_Y_MM) / 1.5;
+    let mut cap_height_mm = (input.width_mm * CAP_HEIGHT_WIDTH_RATIO)
+        .clamp(TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM)
+        .min(max_cap_by_height_mm);
+    if cap_height_mm < TEXT_CAP_HEIGHT_ABSOLUTE_MIN_MM {
+        return Ok(Some(PlaqueLayout {
+            rect: None,
+            ink: Vec::new(),
+            warnings: vec![CutoutWarning::CityNameExceedsCanvas {
+                width_mm: TEXT_CAP_HEIGHT_ABSOLUTE_MIN_MM,
+                available_mm: max_cap_by_height_mm.max(0.0),
+            }],
+        }));
+    }
+
+    let mut ink = render_outline_text(name, cap_height_mm, MmPoint { x: 0.0, y: 0.0 })
+        .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
+    let Some((mut min_x, mut min_y, mut max_x, mut max_y)) = ink_bounds(&ink) else {
+        return Ok(None);
     };
     let mut ink_width_mm = max_x - min_x;
 
-    // Shrink long names instead of letting a writer clip them at the canvas
-    // edge. The physical minimum remains legible; below it the name is
-    // omitted and reported to the caller.
-    if ink_width_mm > available_width_mm + 0.000_001 && cap_height_mm > TEXT_CAP_HEIGHT_MIN_MM {
-        let shrunk_cap_height_mm = (cap_height_mm * available_width_mm / ink_width_mm)
-            .clamp(TEXT_CAP_HEIGHT_MIN_MM, cap_height_mm);
-        if shrunk_cap_height_mm < cap_height_mm - 0.000_001 {
-            cap_height_mm = shrunk_cap_height_mm;
-            rendered = render_text(
-                &[name],
-                cap_height_mm,
-                MmPoint { x: 0.0, y: 0.0 },
-                TextAlign::Left,
-            )
-            .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
-            let Some((new_min_x, new_min_y, new_max_x, new_max_y)) = text_bounds(&rendered) else {
-                return Ok(CityNameLayout {
-                    frame_width_mm: input.frame_width_mm,
-                    text_paths: Vec::new(),
-                    warnings: Vec::new(),
-                });
-            };
-            min_x = new_min_x;
-            min_y = new_min_y;
-            max_x = new_max_x;
-            max_y = new_max_y;
-            ink_width_mm = max_x - min_x;
+    // Shrink long names once; outline text scales linearly with the
+    // cap height, so a single step lands on the available width.
+    if ink_width_mm > available_width_mm + 0.000_001 {
+        let shrunk_cap_height_mm = cap_height_mm * available_width_mm / ink_width_mm;
+        if shrunk_cap_height_mm < TEXT_CAP_HEIGHT_ABSOLUTE_MIN_MM {
+            return Ok(Some(PlaqueLayout {
+                rect: None,
+                ink: Vec::new(),
+                warnings: vec![CutoutWarning::CityNameExceedsCanvas {
+                    width_mm: ink_width_mm,
+                    available_mm: available_width_mm.max(0.0),
+                }],
+            }));
         }
+        cap_height_mm = shrunk_cap_height_mm;
+        ink = render_outline_text(name, cap_height_mm, MmPoint { x: 0.0, y: 0.0 })
+            .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
+        let Some((new_min_x, new_min_y, new_max_x, new_max_y)) = ink_bounds(&ink) else {
+            return Ok(None);
+        };
+        min_x = new_min_x;
+        min_y = new_min_y;
+        max_x = new_max_x;
+        max_y = new_max_y;
+        ink_width_mm = max_x - min_x;
     }
 
     let ink_height_mm = max_y - min_y;
-    let required_frame_mm = ink_height_mm + 2.0 * TEXT_FRAME_PADDING_MM;
-    let mut warnings = Vec::new();
-    if ink_width_mm > available_width_mm + 0.000_001 {
-        warnings.push(CutoutWarning::CityNameExceedsCanvas {
-            width_mm: ink_width_mm,
-            available_mm: available_width_mm,
-        });
-        return Ok(CityNameLayout {
-            frame_width_mm: input.frame_width_mm,
-            text_paths: Vec::new(),
-            warnings,
-        });
-    }
-    if required_frame_mm > MAX_FRAME_WIDTH_MM + 0.000_001 {
-        warnings.push(CutoutWarning::CityNameNeedsWiderFrame {
-            required_mm: required_frame_mm,
-        });
-        return Ok(CityNameLayout {
-            frame_width_mm: input.frame_width_mm,
-            text_paths: Vec::new(),
-            warnings,
-        });
+    let plaque_width_mm = ink_width_mm + 2.0 * PLAQUE_PADDING_X_MM;
+    let plaque_height_mm = ink_height_mm + 2.0 * PLAQUE_PADDING_Y_MM;
+    if plaque_height_mm > input.height_mm - 2.0 * frame_width_mm + 0.000_001 {
+        return Ok(Some(PlaqueLayout {
+            rect: None,
+            ink: Vec::new(),
+            warnings: vec![CutoutWarning::CityNameExceedsCanvas {
+                width_mm: plaque_height_mm,
+                available_mm: (input.height_mm - 2.0 * frame_width_mm).max(0.0),
+            }],
+        }));
     }
 
-    let frame_width_mm = input.frame_width_mm.max(required_frame_mm);
-    let lower_frame_top = input.height_mm - frame_width_mm;
-    let offset_x = (input.width_mm - ink_width_mm) / 2.0 - min_x;
-    let offset_y = lower_frame_top + (frame_width_mm - ink_height_mm) / 2.0 - min_y;
-    let text_paths = rendered
-        .into_iter()
-        .map(|path| {
-            path.into_iter()
-                .map(|point| MmPoint {
-                    x: point.x + offset_x,
-                    y: point.y + offset_y,
-                })
-                .collect()
-        })
-        .collect();
-    Ok(CityNameLayout {
-        frame_width_mm,
-        text_paths,
-        warnings,
-    })
+    let plaque_left = (input.width_mm - plaque_width_mm) / 2.0;
+    let plaque_top = input.height_mm - plaque_height_mm;
+    let rect = rectangle_polygon(
+        plaque_left,
+        plaque_top,
+        plaque_left + plaque_width_mm,
+        input.height_mm,
+    );
+    let offset_x = plaque_left + plaque_width_mm / 2.0 - (min_x + max_x) / 2.0;
+    let offset_y = plaque_top + plaque_height_mm / 2.0 - (min_y + max_y) / 2.0;
+    Ok(Some(PlaqueLayout {
+        rect: Some(rect),
+        ink: translate_ink(&ink, offset_x, offset_y),
+        warnings: Vec::new(),
+    }))
 }
 
 /// Builds the top cutout and the separate cut-only backing geometry.
@@ -753,16 +826,22 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
     validate_input_budget(input)?;
     validate_dimension(input.width_mm)?;
     validate_dimension(input.height_mm)?;
-    validate_range(input.web_width_mm, MIN_WEB_WIDTH_MM, MAX_WEB_WIDTH_MM)?;
+    validate_range(input.width_factor, MIN_WIDTH_FACTOR, MAX_WIDTH_FACTOR)?;
     validate_range(input.frame_width_mm, MIN_FRAME_WIDTH_MM, MAX_FRAME_WIDTH_MM)?;
-    let CityNameLayout {
-        frame_width_mm,
-        text_paths,
-        warnings,
-    } = layout_city_name(input)?;
+    for path in &input.linear_paths {
+        validate_dimension(path.width_mm)?;
+    }
+    let plaque = layout_plaque(input)?;
+    let warnings = plaque
+        .as_ref()
+        .map(|layout| layout.warnings.clone())
+        .unwrap_or_default();
+    let frame_width_mm = input.frame_width_mm;
     if frame_width_mm * 2.0 >= input.width_mm || frame_width_mm * 2.0 >= input.height_mm {
         return Err(GeoError::FrameExceedsCanvas);
     }
+    let bridge_width_mm = (BRIDGE_BASE_WIDTH_MM * input.width_factor)
+        .clamp(MIN_EFFECTIVE_WEB_WIDTH_MM, MAX_BRIDGE_WIDTH_MM);
 
     let outer = rectangle_polygon(0.0, 0.0, input.width_mm, input.height_mm);
     let inner = rectangle_polygon(
@@ -774,28 +853,71 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
     let frame = difference_polygons(std::slice::from_ref(&outer), std::slice::from_ref(&inner))?;
     let mut interior = Vec::new();
     for path in &input.linear_paths {
-        let buffered = buffer_open_path(path, input.web_width_mm)?;
+        let width_mm = (path.width_mm * input.width_factor)
+            .clamp(MIN_EFFECTIVE_WEB_WIDTH_MM, MAX_EFFECTIVE_WEB_WIDTH_MM);
+        let buffered = buffer_open_path(&path.points, width_mm)?;
         interior.extend(intersection_polygons(
             &buffered,
             std::slice::from_ref(&inner),
         )?);
     }
+    let mut islands = Vec::new();
     for path in &input.island_paths {
         let island = closed_island(path)?;
-        interior.extend(intersection_polygons(
+        islands.extend(intersection_polygons(
             &[island],
             std::slice::from_ref(&inner),
         )?);
     }
+    if !input.negative_paths.is_empty() && !islands.is_empty() {
+        let mut negatives = Vec::new();
+        for path in &input.negative_paths {
+            let negative = closed_island(path)?;
+            negatives.extend(intersection_polygons(
+                &[negative],
+                std::slice::from_ref(&inner),
+            )?);
+        }
+        islands = difference_polygons(&islands, &negatives)?;
+    }
+    interior.extend(islands);
     let mut retained_input = frame;
+    if let Some(layout) = &plaque
+        && let Some(rect) = &layout.rect
+    {
+        retained_input.push(rect.clone());
+    }
     retained_input.extend(interior);
     let components = union_polygons(&retained_input)?;
     let anchor_index = components
         .iter()
         .position(|polygon| touches_outer_canvas(polygon, input.width_mm, input.height_mm))
         .ok_or_else(|| GeoError::ExportFailed("cutout frame component is missing".to_string()))?;
-    let (retained, omitted_components, bridge_paths) =
-        connect_components(&components, anchor_index, input.web_width_mm, &outer)?;
+    let (mut retained, mut omitted_components, bridge_paths) =
+        connect_components(&components, anchor_index, bridge_width_mm, &outer)?;
+    let mut bridge_count = bridge_paths.len();
+
+    // Second pass: cut the letter ink out of the plaque. Counters
+    // (the enclosed insides of letters like a, o, h) become separate
+    // retained islands and are re-connected with thin stencil bridges.
+    if let Some(layout) = &plaque
+        && !layout.ink.is_empty()
+    {
+        let cut = difference_polygons(&retained, &layout.ink)?;
+        let components = union_polygons(&cut)?;
+        let anchor_index = components
+            .iter()
+            .position(|polygon| touches_outer_canvas(polygon, input.width_mm, input.height_mm))
+            .ok_or_else(|| {
+                GeoError::ExportFailed("cutout frame component is missing".to_string())
+            })?;
+        let (ret, omitted, bridges) =
+            connect_components(&components, anchor_index, TEXT_BRIDGE_WIDTH_MM, &outer)?;
+        retained = ret;
+        omitted_components += omitted;
+        bridge_count += bridges.len();
+    }
+
     let waste = difference_polygons(std::slice::from_ref(&outer), &retained)?;
     let mut top_cut_paths = vec![outer.outer.clone()];
     for polygon in &waste {
@@ -817,10 +939,9 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
         backing_width_mm,
         backing_height_mm,
         backing_cut_paths: vec![backing.outer],
-        text_paths,
         warnings,
         omitted_components,
-        bridge_count: bridge_paths.len(),
+        bridge_count,
     })
 }
 
@@ -959,11 +1080,12 @@ mod tests {
     fn given_empty_sheet_when_building_cutout_then_frame_and_smaller_backing_are_cut() {
         let geometry = build_cutout(&CutoutInput::new(40.0, 30.0)).expect("valid empty sheet");
 
+        assert_eq!(geometry.frame_width_mm, DEFAULT_FRAME_WIDTH_MM);
         assert_eq!(geometry.top_cut_paths.len(), 2);
         let outer = bounds(&geometry.top_cut_paths[0]);
         let inner = bounds(&geometry.top_cut_paths[1]);
         assert_eq!(outer, (0.0, 0.0, 40.0, 30.0));
-        assert_eq!(inner, (3.0, 3.0, 37.0, 27.0));
+        assert_eq!(inner, (6.0, 6.0, 34.0, 24.0));
         assert_eq!(geometry.backing_width_mm, 38.0);
         assert_eq!(geometry.backing_height_mm, 28.0);
         assert_eq!(geometry.backing_cut_paths.len(), 1);
@@ -979,8 +1101,10 @@ mod tests {
     fn given_web_connecting_opposite_frame_edges_when_building_cutout_then_one_connected_retained_surface()
      {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.web_width_mm = 2.0;
-        input.linear_paths = vec![vec![point(3.0, 15.0), point(37.0, 15.0)]];
+        input.linear_paths = vec![LinearPath {
+            points: vec![point(3.0, 15.0), point(37.0, 15.0)],
+            width_mm: 2.0,
+        }];
 
         let geometry = build_cutout(&input).expect("connected web");
 
@@ -1002,6 +1126,93 @@ mod tests {
     }
 
     #[test]
+    fn given_paths_with_different_base_widths_when_building_cutout_then_webs_differ_in_width() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.linear_paths = vec![
+            LinearPath {
+                points: vec![point(6.0, 10.0), point(34.0, 10.0)],
+                width_mm: 2.4,
+            },
+            LinearPath {
+                points: vec![point(6.0, 20.0), point(34.0, 20.0)],
+                width_mm: 1.0,
+            },
+        ];
+
+        let geometry = build_cutout(&input).expect("two weighted webs");
+
+        // Waste rings between frame and webs, sorted top to bottom:
+        // 6..8.8 (2.8), 11.2..19.5 (8.3), 20.5..24 (3.5).
+        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
+            .iter()
+            .map(|ring| {
+                let (_, min_y, _, max_y) = bounds(ring);
+                max_y - min_y
+            })
+            .collect();
+        waste_heights.sort_by(f64::total_cmp);
+        assert_eq!(waste_heights.len(), 3);
+        for (actual, expected) in waste_heights.iter().zip([2.8, 3.5, 8.3]) {
+            assert!(
+                (actual - expected).abs() < 0.01,
+                "waste heights: {waste_heights:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_width_factor_when_building_cutout_then_web_widths_scale() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.width_factor = 2.0;
+        input.linear_paths = vec![LinearPath {
+            points: vec![point(6.0, 15.0), point(34.0, 15.0)],
+            width_mm: 1.4,
+        }];
+
+        let geometry = build_cutout(&input).expect("scaled web");
+
+        // Effective width 2.8 mm: waste above and below are both 7.6 mm.
+        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
+            .iter()
+            .map(|ring| {
+                let (_, min_y, _, max_y) = bounds(ring);
+                max_y - min_y
+            })
+            .collect();
+        waste_heights.sort_by(f64::total_cmp);
+        assert_eq!(waste_heights.len(), 2);
+        for height in &waste_heights {
+            assert!(
+                (height - 7.6).abs() < 0.01,
+                "waste heights: {waste_heights:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_negative_path_inside_island_when_building_cutout_then_negative_area_is_cut_out() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.island_paths = vec![rectangle(6.0, 10.0, 30.0, 20.0).outer];
+        input.negative_paths = vec![rectangle(15.0, 12.0, 25.0, 18.0).outer];
+
+        let geometry = build_cutout(&input).expect("island with negative area");
+
+        // Frame 696 + island 24*10=240 - negative 10*6=60.
+        assert_eq!(geometry.retained_polygons.len(), 1);
+        assert!((solid_area(&geometry.retained_polygons[0]) - 876.0).abs() < 0.001);
+        assert_eq!(geometry.omitted_components, 0);
+        let negative_ring = geometry
+            .top_cut_paths
+            .iter()
+            .find(|ring| bounds(ring) == (15.0, 12.0, 25.0, 18.0));
+        assert!(
+            negative_ring.is_some(),
+            "negative area must appear as its own cut ring: {:?}",
+            geometry.top_cut_paths
+        );
+    }
+
+    #[test]
     fn given_closed_island_touching_frame_when_building_cutout_then_solid_area_is_retained() {
         let mut input = CutoutInput::new(40.0, 30.0);
         input.island_paths = vec![vec![
@@ -1017,8 +1228,8 @@ mod tests {
         assert_eq!(geometry.retained_polygons.len(), 1);
         assert_eq!(geometry.omitted_components, 0);
         assert_eq!(geometry.bridge_count, 0);
-        // Frame: 40*30 - 34*24 = 384; island: 7*10 = 70.
-        assert!((solid_area(&geometry.retained_polygons[0]) - 454.0).abs() < 0.001);
+        // Frame: 40*30 - 28*18 = 696; island clipped to inner: 4*10 = 40.
+        assert!((solid_area(&geometry.retained_polygons[0]) - 736.0).abs() < 0.001);
     }
 
     #[test]
@@ -1036,7 +1247,7 @@ mod tests {
         let geometry = build_cutout(&input).expect("far island can be omitted");
 
         assert_eq!(geometry.retained_polygons.len(), 1);
-        assert!((solid_area(&geometry.retained_polygons[0]) - 384.0).abs() < 0.001);
+        assert!((solid_area(&geometry.retained_polygons[0]) - 696.0).abs() < 0.001);
         assert_eq!(geometry.omitted_components, 1);
         assert_eq!(geometry.bridge_count, 0);
         assert_eq!(geometry.top_cut_paths.len(), 2);
@@ -1045,13 +1256,12 @@ mod tests {
     #[test]
     fn given_island_three_mm_from_frame_when_building_cutout_then_straight_bridge_connects_it() {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.web_width_mm = 2.0;
         input.island_paths = vec![vec![
-            point(6.0, 10.0),
-            point(10.0, 10.0),
-            point(10.0, 15.0),
-            point(6.0, 15.0),
-            point(6.0, 10.0),
+            point(9.0, 10.0),
+            point(13.0, 10.0),
+            point(13.0, 15.0),
+            point(9.0, 15.0),
+            point(9.0, 10.0),
         ]];
 
         let geometry = build_cutout(&input).expect("near island can be bridged");
@@ -1059,13 +1269,14 @@ mod tests {
         assert_eq!(geometry.retained_polygons.len(), 1);
         assert_eq!(geometry.omitted_components, 0);
         assert_eq!(geometry.bridge_count, 1);
+        // Frame 696 + island 4*5 = 716 before the bridge.
         let area = solid_area(&geometry.retained_polygons[0]);
-        assert!(area > 404.0, "bridge must add material: {area}");
-        // A 3 mm long, 2 mm wide round-capped capsule has at most
-        // 3*2 + pi*1^2 mm² before overlaps with frame and island.
-        let maximum_added_area = 3.0 * 2.0 + std::f64::consts::PI;
+        assert!(area > 716.0, "bridge must add material: {area}");
+        // A 3 mm long, 1.2 mm wide round-capped capsule has at most
+        // 3*1.2 + pi*0.6^2 mm² before overlaps with frame and island.
+        let maximum_added_area = 3.0 * 1.2 + std::f64::consts::PI * 0.36;
         assert!(
-            area <= 404.0 + maximum_added_area + 0.01,
+            area <= 716.0 + maximum_added_area + 0.01,
             "bridge must remain a narrow web: {area}"
         );
     }
@@ -1074,8 +1285,8 @@ mod tests {
     fn given_chained_islands_when_building_cutout_then_reachable_chain_is_retained() {
         let mut input = CutoutInput::new(100.0, 80.0);
         input.island_paths = vec![
-            rectangle(6.0, 20.0, 10.0, 25.0).outer,
-            rectangle(13.0, 20.0, 17.0, 25.0).outer,
+            rectangle(9.0, 20.0, 13.0, 25.0).outer,
+            rectangle(16.0, 20.0, 20.0, 25.0).outer,
         ];
 
         let geometry = build_cutout(&input).expect("chained islands can be bridged");
@@ -1137,23 +1348,53 @@ mod tests {
     }
 
     #[test]
-    fn given_city_name_when_building_cutout_then_name_fits_in_widened_lower_frame() {
+    fn given_city_name_when_building_cutout_then_plaque_widens_lower_frame_inwards() {
         let mut input = CutoutInput::new(200.0, 100.0);
         input.city_name = Some("Berlin".to_string());
 
         let geometry = build_cutout(&input).expect("city name layout");
 
-        assert!(geometry.frame_width_mm > 3.0);
-        assert!(!geometry.text_paths.is_empty());
+        // The frame keeps its configured width; the plaque adds
+        // retained material above the lower frame bar instead.
+        assert_eq!(geometry.frame_width_mm, 6.0);
         assert!(geometry.warnings.is_empty());
-        let lower_frame_top = geometry.height_mm - geometry.frame_width_mm;
-        for path in &geometry.text_paths {
-            for point in path {
-                assert!(point.y >= lower_frame_top - 0.001);
-                assert!(point.y <= geometry.height_mm + 0.001);
-                assert!(point.x >= -0.001 && point.x <= geometry.width_mm + 0.001);
-            }
-        }
+        assert_eq!(geometry.omitted_components, 0);
+        let frame_only_area = 200.0 * 100.0 - 188.0 * 88.0;
+        let retained_area: f64 = geometry.retained_polygons.iter().map(solid_area).sum();
+        assert!(
+            retained_area > frame_only_area,
+            "plaque must add material: {retained_area} vs {frame_only_area}"
+        );
+        // The letter ink is cut out: cut rings appear inside the plaque
+        // zone above the lower frame bar (y > 100 - 6 - plaque height).
+        let letter_rings = geometry
+            .top_cut_paths
+            .iter()
+            .filter(|ring| ring.iter().all(|point| point.y > 85.0 && point.y < 100.0))
+            .count();
+        assert!(
+            letter_rings >= 5,
+            "expected letter cut rings in the plaque zone, got {letter_rings}"
+        );
+    }
+
+    #[test]
+    fn given_name_with_counters_when_building_cutout_then_counters_are_bridged() {
+        let mut input = CutoutInput::new(200.0, 100.0);
+        input.city_name = Some("Walthamstow".to_string());
+
+        let geometry = build_cutout(&input).expect("counter name layout");
+
+        // a, h, a, m, o enclose counters; each must stay connected
+        // through a thin stencil bridge instead of being omitted.
+        assert_eq!(geometry.omitted_components, 0);
+        assert!(
+            geometry.bridge_count >= 3,
+            "counters need bridges: {}",
+            geometry.bridge_count
+        );
+        assert_eq!(geometry.retained_polygons.len(), 1);
+        assert!(geometry.warnings.is_empty());
     }
 
     #[test]
@@ -1161,39 +1402,37 @@ mod tests {
         let name = "Ein mittel langer Ortsname mit zusätzlichem Text für den Regressionstest";
         let mut input = CutoutInput::new(200.0, 100.0);
         input.city_name = Some(name.to_string());
-        let default_cap_height_mm =
-            (input.width_mm * 0.02).clamp(TEXT_CAP_HEIGHT_MIN_MM, TEXT_CAP_HEIGHT_MAX_MM);
-        let default_rendered = render_text(
-            &[name],
-            default_cap_height_mm,
-            MmPoint { x: 0.0, y: 0.0 },
-            TextAlign::Left,
-        )
-        .expect("default text rendering");
-        let (default_min_x, _, default_max_x, _) =
-            text_bounds(&default_rendered).expect("default text bounds");
-        let available_width_mm = input.width_mm - 2.0 * TEXT_FRAME_PADDING_MM;
-        assert!(default_max_x - default_min_x > available_width_mm);
 
         let geometry = build_cutout(&input).expect("shrunk city name layout");
 
-        assert!(!geometry.text_paths.is_empty());
         assert!(geometry.warnings.is_empty());
-        let (min_x, _, max_x, _) = text_bounds(&geometry.text_paths).expect("fitted text bounds");
-        assert!(max_x - min_x <= available_width_mm + 0.000_001);
+        assert_eq!(geometry.omitted_components, 0);
+        let frame_only_area = 200.0 * 100.0 - 188.0 * 88.0;
+        let retained_area: f64 = geometry.retained_polygons.iter().map(solid_area).sum();
+        assert!(
+            retained_area > frame_only_area,
+            "shrunk plaque must still be present: {retained_area}"
+        );
+        // Every cut ring stays on the canvas.
+        for ring in &geometry.top_cut_paths {
+            for point in ring {
+                assert!(point.x >= -0.001 && point.x <= 200.0 + 0.001);
+                assert!(point.y >= -0.001 && point.y <= 100.0 + 0.001);
+            }
+        }
     }
 
     #[test]
-    fn given_web_width_below_physical_range_when_building_cutout_then_input_is_rejected() {
+    fn given_width_factor_below_range_when_building_cutout_then_input_is_rejected() {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.web_width_mm = 0.5;
+        input.width_factor = 0.4;
 
         assert_eq!(
             build_cutout(&input),
             Err(GeoError::InvalidWidthRangeMm {
-                value: 0.5,
-                minimum: MIN_WEB_WIDTH_MM,
-                maximum: MAX_WEB_WIDTH_MM,
+                value: 0.4,
+                minimum: MIN_WIDTH_FACTOR,
+                maximum: MAX_WIDTH_FACTOR,
             })
         );
     }
@@ -1224,8 +1463,8 @@ mod tests {
     fn given_two_thousand_disjoint_islands_when_building_cutout_then_sparse_search_finishes() {
         let mut input = CutoutInput::new(1000.0, 1000.0);
         for index in 0..2000 {
-            let x = 10.0 + (index % 40) as f64 * 20.0;
-            let y = 10.0 + (index / 40) as f64 * 20.0;
+            let x = 20.0 + (index % 40) as f64 * 19.0;
+            let y = 20.0 + (index / 40) as f64 * 19.0;
             input
                 .island_paths
                 .push(rectangle(x, y, x + 1.0, y + 1.0).outer);
@@ -1245,7 +1484,13 @@ mod tests {
     #[test]
     fn given_input_above_path_budget_when_building_cutout_then_budget_error_is_early() {
         let input = CutoutInput {
-            linear_paths: vec![vec![point(1.0, 1.0), point(2.0, 2.0)]; MAX_INPUT_PATHS + 1],
+            linear_paths: vec![
+                LinearPath {
+                    points: vec![point(1.0, 1.0), point(2.0, 2.0)],
+                    width_mm: 1.0,
+                };
+                MAX_INPUT_PATHS + 1
+            ],
             ..CutoutInput::new(40.0, 30.0)
         };
 
@@ -1256,14 +1501,18 @@ mod tests {
     }
 
     #[test]
-    fn given_overlong_city_name_when_building_cutout_then_text_is_omitted_with_warning() {
+    fn given_overlong_city_name_when_building_cutout_then_plaque_is_omitted_with_warning() {
         let mut input = CutoutInput::new(40.0, 30.0);
         input.city_name =
             Some("Ein sehr langer Ortsname der nicht in den Rahmen passt".to_string());
 
         let geometry = build_cutout(&input).expect("overlong name is non-fatal");
 
-        assert!(geometry.text_paths.is_empty());
+        // No plaque material is added: only the frame remains, and the
+        // only cut rings are the canvas border and the frame inner edge.
+        assert_eq!(geometry.top_cut_paths.len(), 2);
+        let retained_area: f64 = geometry.retained_polygons.iter().map(solid_area).sum();
+        assert!((retained_area - 696.0).abs() < 0.001);
         assert!(
             geometry
                 .warnings

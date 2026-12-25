@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use laser_city_shared::bbox::LatLonBbox;
 use laser_city_shared::cutout_geometry::{
-    MAX_FRAME_WIDTH_MM, MAX_WEB_WIDTH_MM, MIN_FRAME_WIDTH_MM, MIN_WEB_WIDTH_MM,
+    MAX_FRAME_WIDTH_MM, MAX_WIDTH_FACTOR, MIN_FRAME_WIDTH_MM, MIN_WIDTH_FACTOR,
 };
 use laser_city_shared::error::GeoError;
 use laser_city_shared::geometry::project_path;
@@ -81,44 +81,60 @@ pub struct ExportInput {
     pub width_mm: f64,
     pub response: MapResponse,
     pub enabled: HashSet<Layer>,
-    pub web_width_mm: f64,
+    pub width_factor: f64,
     pub frame_width_mm: f64,
     pub city_name: Option<String>,
     /// Chosen material for the top sheet; `None` uses the default ID 1.
     pub material: Option<XcsMaterial>,
 }
 
-fn parse_mm_range(input: &str, minimum: f64, maximum: f64, label: &str) -> Result<f64, String> {
+/// Parses a numeric range input (German decimal comma accepted). `unit`
+/// is the suffix used in the range error message, e.g. `" mm"` for
+/// physical widths or `""` for unitless factors.
+fn parse_range(
+    input: &str,
+    minimum: f64,
+    maximum: f64,
+    label: &str,
+    unit: &str,
+) -> Result<f64, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err(format!("Bitte eine {label} in mm eingeben."));
+        return Err(format!("Bitte einen Wert für {label} eingeben."));
     }
     let normalized = trimmed.replace(',', ".");
     let value: f64 = normalized
         .parse()
-        .map_err(|_| format!("„{trimmed}“ ist keine gültige {label}."))?;
+        .map_err(|_| format!("„{trimmed}“ ist kein gültiger Wert für {label}."))?;
     if !value.is_finite() || value < minimum || value > maximum {
         let minimum = minimum.to_string().replace('.', ",");
         let maximum = maximum.to_string().replace('.', ",");
         return Err(format!(
-            "{label} {trimmed} mm ist ungültig: bitte einen Wert zwischen {minimum} und {maximum} mm eingeben."
+            "{label} {trimmed}{unit} ist ungültig: bitte einen Wert zwischen {minimum} und {maximum}{unit} eingeben."
         ));
     }
     Ok(value)
 }
 
-/// Parses the physical web width in millimeters.
-pub fn parse_web_width_mm(input: &str) -> Result<f64, String> {
-    parse_mm_range(input, MIN_WEB_WIDTH_MM, MAX_WEB_WIDTH_MM, "Stegbreite")
+/// Parses the global width factor that scales all web widths.
+pub fn parse_width_factor(input: &str) -> Result<f64, String> {
+    parse_range(
+        input,
+        MIN_WIDTH_FACTOR,
+        MAX_WIDTH_FACTOR,
+        "Breitenfaktor",
+        "",
+    )
 }
 
 /// Parses the physical frame width in millimeters.
 pub fn parse_frame_width_mm(input: &str) -> Result<f64, String> {
-    parse_mm_range(
+    parse_range(
         input,
         MIN_FRAME_WIDTH_MM,
         MAX_FRAME_WIDTH_MM,
         "Rahmenbreite",
+        " mm",
     )
 }
 
@@ -127,18 +143,20 @@ pub fn parse_frame_width_mm(input: &str) -> Result<f64, String> {
 pub fn collect_cutout_export_input(
     place: Option<&GeocodeResult>,
     width_raw: &str,
-    span_raw: &str,
+    span_width_raw: &str,
+    span_height_raw: &str,
     map_state: &MapState,
     enabled: &HashSet<Layer>,
-    web_width_raw: &str,
+    width_factor_raw: &str,
     frame_width_raw: &str,
     city_name_enabled: bool,
     material_id: Option<u32>,
 ) -> Result<ExportInput, String> {
     let place = place.ok_or_else(|| "Bitte zuerst einen Ort auswählen.".to_string())?;
     let width_mm = parse_width_mm(width_raw)?;
-    let span_m = parse_span_m(span_raw)?;
-    let bbox = build_bbox_around(place, span_m)?;
+    let span_width_m = parse_span_m(span_width_raw)?;
+    let span_height_m = parse_span_m(span_height_raw)?;
+    let bbox = build_bbox_around(place.lat, place.lon, span_width_m, span_height_m)?;
     if enabled.is_empty() {
         return Err("Bitte mindestens einen Layer aktivieren.".to_string());
     }
@@ -153,7 +171,7 @@ pub fn collect_cutout_export_input(
     // Resolve only once all other inputs are valid, so the existing error
     // messages keep their priority.
     let material = resolve_material(material_id)?;
-    let web_width_mm = parse_web_width_mm(web_width_raw)?;
+    let width_factor = parse_width_factor(width_factor_raw)?;
     let frame_width_mm = parse_frame_width_mm(frame_width_raw)?;
     let city_name = city_name_enabled.then(|| short_place_name(&place.display_name));
     Ok(ExportInput {
@@ -162,7 +180,7 @@ pub fn collect_cutout_export_input(
         width_mm,
         response,
         enabled: enabled.clone(),
-        web_width_mm,
+        width_factor,
         frame_width_mm,
         city_name,
         material,
@@ -227,7 +245,6 @@ pub fn layer_label(layer: Layer) -> &'static str {
         Layer::Parks => "Parks",
         Layer::Railways => "Bahnlinien",
         // Generated export layers are not map-layer checkboxes.
-        Layer::Text => "Stadtname",
         Layer::Cutout => "Schnittkanten",
     }
 }
@@ -294,11 +311,17 @@ pub fn parse_span_m(input: &str) -> Result<f64, String> {
 /// Builds the map excerpt around the center of the chosen place.
 ///
 /// The raw Nominatim bbox of the search result is far too large for the
-/// laser (e.g. Berlin ~44×54 km); instead a square excerpt with edge
-/// length `span_m` is placed around `lat`/`lon` (shared API
-/// `LatLonBbox::around_center`, lon span cos-corrected).
-pub fn build_bbox_around(place: &GeocodeResult, span_m: f64) -> Result<BboxDto, String> {
-    let bbox = LatLonBbox::around_center(place.lat, place.lon, span_m)
+/// laser (e.g. Berlin ~44×54 km); instead a rectangular excerpt with
+/// edge lengths `span_width_m` (east-west) and `span_height_m`
+/// (north-south) is placed around `lat`/`lon` (shared API
+/// `LatLonBbox::around_center_rect`, lon span cos-corrected).
+pub fn build_bbox_around(
+    lat: f64,
+    lon: f64,
+    span_width_m: f64,
+    span_height_m: f64,
+) -> Result<BboxDto, String> {
+    let bbox = LatLonBbox::around_center_rect(lat, lon, span_width_m, span_height_m)
         .map_err(|e| geo_error_message(&e))?;
     Ok(BboxDto {
         south: bbox.south,
@@ -460,6 +483,7 @@ mod tests {
                                     lon: 13.5,
                                 },
                             ],
+                            highway: None,
                         },
                         WayDto {
                             id: 2,
@@ -467,6 +491,7 @@ mod tests {
                                 lat: 52.5,
                                 lon: 13.4,
                             }],
+                            highway: None,
                         },
                     ],
                 },
@@ -484,6 +509,7 @@ mod tests {
                                 lon: 13.3,
                             },
                         ],
+                        highway: None,
                     }],
                 },
             ],
@@ -513,6 +539,24 @@ mod tests {
         assert!(parse_width_mm("0").is_err());
         let message = parse_width_mm("abc").expect_err("error");
         assert!(message.contains("abc"));
+    }
+
+    #[test]
+    fn given_valid_input_when_parsing_width_factor_then_returns_value() {
+        assert_eq!(parse_width_factor("1").expect("valid"), 1.0);
+        assert_eq!(parse_width_factor("0,5").expect("comma"), 0.5);
+        assert_eq!(parse_width_factor("2").expect("maximum"), 2.0);
+    }
+
+    #[test]
+    fn given_invalid_input_when_parsing_width_factor_then_actionable_error_without_mm() {
+        assert!(parse_width_factor("").is_err());
+        assert!(parse_width_factor("abc").is_err());
+        assert!(parse_width_factor("0,4").is_err());
+        assert!(parse_width_factor("2,1").is_err());
+        let message = parse_width_factor("3").expect_err("out of range");
+        assert!(message.contains("Breitenfaktor"));
+        assert!(!message.contains("mm"), "factor is unitless: {message}");
     }
 
     #[test]
@@ -603,7 +647,6 @@ mod tests {
     #[test]
     fn given_each_layer_when_reading_label_then_german_name() {
         assert_eq!(layer_label(Layer::Roads), "Straßen");
-        assert_eq!(layer_label(Layer::Text), "Stadtname");
         assert_eq!(layer_label(Layer::Cutout), "Schnittkanten");
     }
 
@@ -629,7 +672,7 @@ mod tests {
     fn given_place_and_span_when_building_bbox_then_square_centered_on_place() {
         let place = sample_place();
 
-        let bbox = build_bbox_around(&place, 2000.0).expect("bbox");
+        let bbox = build_bbox_around(place.lat, place.lon, 2000.0, 2000.0).expect("bbox");
 
         assert_ne!(bbox, place.bbox);
         let lat_span_m = (bbox.north - bbox.south) * 111_320.0;
@@ -637,8 +680,23 @@ mod tests {
     }
 
     #[test]
+    fn given_rectangular_spans_when_building_bbox_then_edges_match_their_spans() {
+        let place = sample_place();
+
+        let bbox = build_bbox_around(place.lat, place.lon, 2000.0, 1000.0).expect("bbox");
+
+        let lat_span_m = (bbox.north - bbox.south) * 111_320.0;
+        assert!((lat_span_m - 1000.0).abs() < 0.5);
+        let cos_lat = place.lat.to_radians().cos();
+        let lon_span_m = (bbox.east - bbox.west) * 111_320.0 * cos_lat;
+        assert!((lon_span_m - 2000.0).abs() < 0.5);
+    }
+
+    #[test]
     fn given_invalid_span_when_building_bbox_then_actionable_error() {
-        assert!(build_bbox_around(&sample_place(), 0.0).is_err());
+        let place = sample_place();
+        assert!(build_bbox_around(place.lat, place.lon, 0.0, 2000.0).is_err());
+        assert!(build_bbox_around(place.lat, place.lon, 2000.0, 0.0).is_err());
     }
 
     #[test]
@@ -648,7 +706,8 @@ mod tests {
             ..sample_place()
         };
 
-        let message = build_bbox_around(&place, 2000.0).expect_err("latitude");
+        let message =
+            build_bbox_around(place.lat, place.lon, 2000.0, 2000.0).expect_err("latitude");
         assert!(message.contains("85,0511"));
     }
 
@@ -660,16 +719,17 @@ mod tests {
             Some(&place),
             "200",
             "2000",
+            "2000",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
-            "1,2",
+            "1",
             "3,5",
             true,
             Some(1),
         )
         .expect("cutout export input");
 
-        assert_eq!(input.web_width_mm, 1.2);
+        assert_eq!(input.width_factor, 1.0);
         assert_eq!(input.frame_width_mm, 3.5);
         assert_eq!(input.city_name.as_deref(), Some("Berlin"));
         assert_eq!(input.material.expect("material").id, 1);
@@ -682,9 +742,10 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
+            "2000",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
-            "1.2",
+            "1",
             "3",
             false,
             None,
@@ -701,9 +762,10 @@ mod tests {
             None,
             "200",
             "2000",
+            "2000",
             &MapState::Idle,
             &default_enabled_layers(),
-            "1.2",
+            "1",
             "3",
             true,
             None,
@@ -721,9 +783,10 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
+            "2000",
             &MapState::Loading,
             &default_enabled_layers(),
-            "1.2",
+            "1",
             "3",
             true,
             None,
@@ -738,9 +801,10 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
+            "2000",
             &MapState::Ready(sample_response()),
             &HashSet::new(),
-            "1.2",
+            "1",
             "3",
             true,
             None,
@@ -760,15 +824,16 @@ mod tests {
             Some(&place),
             "200",
             "2000",
+            "2000",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
-            "0,5",
+            "0,3",
             "3",
             true,
             None,
         );
 
-        assert!(result.expect_err("error").contains("Stegbreite"));
+        assert!(result.expect_err("error").contains("Breitenfaktor"));
     }
 
     #[test]

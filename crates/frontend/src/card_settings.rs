@@ -6,13 +6,13 @@ use laser_city_shared::layer::Layer;
 use leptos::prelude::*;
 
 use crate::model::{
-    MAX_SPAN_M, layer_label, parse_frame_width_mm, parse_span_m, parse_web_width_mm, parse_width_mm,
+    MAX_SPAN_M, layer_label, parse_frame_width_mm, parse_span_m, parse_width_factor, parse_width_mm,
 };
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
 const WIDTH_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
-const WEB_WIDTH_PRESETS: [f64; 3] = [0.8, 1.2, 2.0];
-const FRAME_WIDTH_PRESETS: [f64; 3] = [2.0, 3.0, 10.0];
+const WIDTH_FACTOR_PRESETS: [f64; 3] = [0.5, 1.0, 2.0];
+const FRAME_WIDTH_PRESETS: [f64; 3] = [3.0, 6.0, 10.0];
 
 fn format_preset(value: f64) -> String {
     if value.fract() == 0.0 {
@@ -68,10 +68,11 @@ fn NumberField(
 
 #[component]
 pub fn SettingsCard(
-    span_m: RwSignal<String>,
+    span_width_input: RwSignal<String>,
+    span_height_input: RwSignal<String>,
     width_input: RwSignal<String>,
     enabled: RwSignal<HashSet<Layer>>,
-    web_width_input: RwSignal<String>,
+    width_factor_input: RwSignal<String>,
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
 ) -> impl IntoView {
@@ -81,15 +82,22 @@ pub fn SettingsCard(
 
             <h3>{"2 · Kartenausschnitt"}</h3>
             <NumberField
-                aria_label="Kartenausschnitt in Metern"
+                aria_label="Ausschnitt Breite in Metern"
                 unit="m"
-                input=span_m
+                input=span_width_input
+                parse=parse_span_m
+                presets=SPAN_PRESETS
+            />
+            <NumberField
+                aria_label="Ausschnitt Höhe in Metern"
+                unit="m"
+                input=span_height_input
                 parse=parse_span_m
                 presets=SPAN_PRESETS
             />
             <p class="hint">
                 {format!(
-                    "Quadratischer Ausschnitt um das Orts-Zentrum, Kantenlänge in Metern (max. {} m).",
+                    "Rechteckiger Ausschnitt um das Orts-Zentrum, Breite und Höhe in Metern (max. {} m pro Seite).",
                     MAX_SPAN_M as i64
                 )}
             </p>
@@ -136,18 +144,20 @@ pub fn SettingsCard(
                 />
             </div>
             <p class="hint">
-                {"Linien werden zu stehenden Stegen; geschlossene Gebäude und Parks bleiben solide Inseln."}
+                {"Linien werden zu Stegen; geschlossene Gebäude bleiben solide Inseln, Gewässer und Parks werden ausgespart."}
             </p>
 
             <h3>{"5 · Schneidegeometrie"}</h3>
             <NumberField
-                aria_label="Stegbreite in Millimetern"
-                unit="mm"
-                input=web_width_input
-                parse=parse_web_width_mm
-                presets=WEB_WIDTH_PRESETS
+                aria_label="Breitenfaktor"
+                unit="×"
+                input=width_factor_input
+                parse=parse_width_factor
+                presets=WIDTH_FACTOR_PRESETS
             />
-            <p class="hint">{"Stegbreite von 0,8 bis 2,0 mm; Standard ist 1,2 mm."}</p>
+            <p class="hint">
+                {"Stegbreiten folgen der Straßenklasse; der Faktor von 0,5 bis 2,0 skaliert alle Breiten (Standard 1)."}
+            </p>
             <NumberField
                 aria_label="Rahmenbreite in Millimetern"
                 unit="mm"
@@ -156,7 +166,7 @@ pub fn SettingsCard(
                 presets=FRAME_WIDTH_PRESETS
             />
             <p class="hint">
-                {"Rahmen direkt an der Schnittkante, 2 bis 10 mm. Für den Ortsnamen wird er bei Bedarf verbreitert."}
+                {"Rahmen direkt an der Schnittkante, 2 bis 10 mm; Standard ist 6 mm."}
             </p>
 
             <h3>{"6 · Stadtname"}</h3>
@@ -168,9 +178,9 @@ pub fn SettingsCard(
                 />
                 <span
                     class="layer-dot"
-                    style=format!("background-color: {}", Layer::Text.color())
+                    style=format!("background-color: {}", Layer::Cutout.color())
                 ></span>
-                <span>{"Ortsnamen mittig im unteren Rahmen gravieren"}</span>
+                <span>{"Ortsnamen als Schild in den unteren Rahmen stanzen"}</span>
             </label>
             <p class="hint">
                 {"Nur der kurze Ortsname; keine GPS-Daten und keine ODbL-Attribution im Export."}

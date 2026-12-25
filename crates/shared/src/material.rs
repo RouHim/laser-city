@@ -3,7 +3,8 @@
 //! The catalog is embedded at compile time from `m1_materials.json`
 //! (reduced from the xTool Studio catalog verified in
 //! `docs/material-xcs-report.md`). Parsing happens on every call, like
-//! the embedded font in [`crate::hershey`]: no global state, wasm-safe.
+//! the embedded font in [`crate::outline_text`]: no global state,
+//! wasm-safe.
 //!
 //! Format facts (verified against xTool Studio 36.2.0): `material: 0` is
 //! the "Unknown Material" sentinel. A real material needs the numeric id
@@ -34,7 +35,7 @@ const M1_MATERIALS_JSON: &str = include_str!("m1_materials.json");
 ///
 /// The catalog is small (a few dozen entries), so parsing on every call
 /// is cheap and keeps the module free of global state — the same pattern
-/// as [`crate::hershey::load_font`].
+/// as the embedded font in [`crate::outline_text`].
 pub fn m1_material_catalog() -> Result<Vec<XcsMaterial>, GeoError> {
     serde_json::from_str(M1_MATERIALS_JSON).map_err(|error| {
         GeoError::ExportFailed(format!("embedded material catalog is invalid: {error}"))

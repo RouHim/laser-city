@@ -195,6 +195,7 @@ pub async fn map_handler(
                         .map(|way| WayDto {
                             id: way.id,
                             geometry: way.geometry,
+                            highway: way.highway,
                         })
                         .collect(),
                 };
