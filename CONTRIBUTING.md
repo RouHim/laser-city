@@ -27,10 +27,21 @@ Each release also publishes `ghcr.io/rouhim/laser-city:vX.Y.Z` and `:latest`
 for `linux/amd64`. The versioned image is pushed during `prepare`, before the
 release commit and tag; `latest` is pushed by `successCmd` after the GitHub
 release succeeds. A failed versioned-image build/push stops the release before
-those Git mutations. After the first publish, check the GHCR package visibility:
-new packages default to private. For a failed `latest` push, log in to GHCR, run
-`./scripts/publish-container.sh X.Y.Z` from the release checkout, and then run
-`docker push ghcr.io/rouhim/laser-city:latest`.
+those Git mutations. A later Git/GitHub failure can still leave an unreferenced
+versioned image or a tag without a GitHub release; create the missing release or
+delete/overwrite the orphaned GHCR tag manually. After the first publish, check
+the GHCR package visibility: new packages default to private.
+
+A failed `latest` push makes the workflow red after the release exists, and
+rerunning that workflow does not retry it. For manual recovery, log in to GHCR
+and run:
+
+```sh
+docker pull ghcr.io/rouhim/laser-city:vX.Y.Z
+docker tag ghcr.io/rouhim/laser-city:vX.Y.Z ghcr.io/rouhim/laser-city:latest
+./scripts/publish-container.sh latest
+```
+
 Renovate opens dependency PRs with conventional commit titles.
 
 ## Development

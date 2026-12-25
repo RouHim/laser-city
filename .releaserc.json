@@ -8,7 +8,7 @@
       "@semantic-release/exec",
       {
         "prepareCmd": "./scripts/bump-version.sh ${nextRelease.version} && ./scripts/publish-container.sh ${nextRelease.version}",
-        "successCmd": "docker push ghcr.io/rouhim/laser-city:latest"
+        "successCmd": "./scripts/publish-container.sh latest"
       }
     ],
     [
