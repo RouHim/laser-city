@@ -23,6 +23,9 @@ docs: update README run section
 
 Do not bump versions in `Cargo.toml` by hand. semantic-release updates the
 crate versions, `Cargo.lock` and `CHANGELOG.md` during the release job.
+Each release also publishes `ghcr.io/rouhim/laser-city:vX.Y.Z` and `:latest`
+for `linux/amd64`; a failed image push fails the release job. After the first
+publish, check the GHCR package visibility: new packages default to private.
 Renovate opens dependency PRs with conventional commit titles.
 
 ## Development

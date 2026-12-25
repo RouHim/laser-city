@@ -7,7 +7,8 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "./scripts/bump-version.sh ${nextRelease.version}"
+        "prepareCmd": "./scripts/bump-version.sh ${nextRelease.version}",
+        "publishCmd": "./scripts/publish-container.sh ${nextRelease.version}"
       }
     ],
     [
