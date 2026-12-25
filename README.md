@@ -66,6 +66,17 @@ Then open http://127.0.0.1:8787. The Containerfile builds a static musl binary
 container is only the server binary. Outbound TLS uses bundled root
 certificates; no volumes or secrets are needed.
 
+New releases also publish `linux/amd64` images to GHCR:
+
+```sh
+docker run --rm -p 8787:8787 ghcr.io/rouhim/laser-city:latest
+```
+
+Use a `vX.Y.Z` tag instead of `latest` to pin a specific release. The versioned
+tag is pushed during release preparation; `latest` is updated only after the
+GitHub release succeeds. For anonymous pulls, check that the GHCR package is
+public after its first publish; new packages default to private.
+
 ## Configuration
 
 The server reads its configuration from environment variables:
