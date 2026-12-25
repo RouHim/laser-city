@@ -73,9 +73,9 @@ docker run --rm -p 8787:8787 ghcr.io/rouhim/laser-city:latest
 ```
 
 Use a `vX.Y.Z` tag instead of `latest` to pin a specific release. The versioned
-and `latest` tags are pushed by the same semantic-release run that creates the
-GitHub release. For anonymous pulls, check that the GHCR package is public after
-its first publish; new packages default to private.
+tag is pushed during release preparation; `latest` is updated only after the
+GitHub release succeeds. For anonymous pulls, check that the GHCR package is
+public after its first publish; new packages default to private.
 
 ## Configuration
 
