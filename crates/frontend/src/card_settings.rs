@@ -80,7 +80,7 @@ pub fn SettingsCard(
         <section class="card">
             <h2>{"Einstellungen"}</h2>
 
-            <h3>{"2 · Kartenausschnitt"}</h3>
+            <h3>{"Kartenausschnitt"}</h3>
             <NumberField
                 aria_label="Ausschnitt Breite in Metern"
                 unit="m"
@@ -102,7 +102,7 @@ pub fn SettingsCard(
                 )}
             </p>
 
-            <h3>{"3 · Ausgabebreite"}</h3>
+            <h3>{"Ausgabebreite"}</h3>
             <NumberField
                 aria_label="Ausgabebreite in Millimetern"
                 unit="mm"
@@ -111,7 +111,7 @@ pub fn SettingsCard(
                 presets=WIDTH_PRESETS
             />
 
-            <h3>{"4 · Layer"}</h3>
+            <h3>{"Layer"}</h3>
             <div class="layer-list">
                 <For
                     each=move || Layer::ALL
@@ -147,7 +147,7 @@ pub fn SettingsCard(
                 {"Linien werden zu Stegen; geschlossene Gebäude bleiben solide Inseln, Gewässer und Parks werden ausgespart."}
             </p>
 
-            <h3>{"5 · Schneidegeometrie"}</h3>
+            <h3>{"Schneidegeometrie"}</h3>
             <NumberField
                 aria_label="Breitenfaktor"
                 unit="×"
@@ -169,7 +169,7 @@ pub fn SettingsCard(
                 {"Rahmen direkt an der Schnittkante, 2 bis 10 mm; Standard ist 6 mm."}
             </p>
 
-            <h3>{"6 · Stadtname"}</h3>
+            <h3>{"Stadtname"}</h3>
             <label class="check-row">
                 <input
                     type="checkbox"

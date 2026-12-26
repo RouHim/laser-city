@@ -1,4 +1,4 @@
-//! Card "1 · Search place": search field, result list, selection.
+//! Card "Search place": search field, result list, selection.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -18,7 +18,7 @@ pub fn SearchCard(
 
     view! {
         <section class="card">
-            <h2>{"1 · Ort suchen"}</h2>
+            <h2>{"Ort suchen"}</h2>
             <form class="search-row" on:submit=move |ev| {
                 ev.prevent_default();
                 let trimmed = query.get().trim().to_string();
@@ -28,11 +28,11 @@ pub fn SearchCard(
                     return;
                 }
                 search_seq.update(|seq| *seq += 1);
-                let own_seq = search_seq.get();
+                let own_seq = search_seq.get_untracked();
                 search_state.set(SearchState::Loading);
                 spawn_local(async move {
                     let result = api::geocode(&trimmed).await;
-                    if search_seq.get() != own_seq {
+                    if search_seq.get_untracked() != own_seq {
                         return;
                     }
                     search_state

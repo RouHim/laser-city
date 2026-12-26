@@ -1,4 +1,4 @@
-//! Card "7 · Preview": renders the generated cutout SVG or its physical 3D mesh.
+//! Card "Preview": renders the generated cutout SVG or its physical 3D mesh.
 
 use leptos::prelude::*;
 
@@ -27,7 +27,7 @@ pub fn PreviewCard(
 ) -> impl IntoView {
     view! {
         <section class="card preview-card">
-            <h2>{"7 · Vorschau"}</h2>
+            <h2>{"Vorschau"}</h2>
             <div class="segmented preview-mode-switch" role="group" aria-label="Vorschaumodus">
                 <button
                     type="button"

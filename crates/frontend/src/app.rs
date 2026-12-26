@@ -128,10 +128,10 @@ pub fn App() -> impl IntoView {
 
             // Discard stale responses: only apply them if the selection
             // (place, excerpt, layers) still matches the request.
-            let still_current = place.get().as_ref() == Some(&current_place)
-                && span_width_input.get() == span_width_raw
-                && span_height_input.get() == span_height_raw
-                && enabled.get() == current_enabled;
+            let still_current = place.get_untracked().as_ref() == Some(&current_place)
+                && span_width_input.get_untracked() == span_width_raw
+                && span_height_input.get_untracked() == span_height_raw
+                && enabled.get_untracked() == current_enabled;
             if !still_current {
                 return;
             }
@@ -198,9 +198,6 @@ pub fn App() -> impl IntoView {
 
     view! {
         <div class="app">
-            <header class="app-header">
-                <h1>{"Laser City"}</h1>
-            </header>
             <main class="layout">
                 <div class="controls">
                     <SearchCard query=query search_state=search_state place=place />

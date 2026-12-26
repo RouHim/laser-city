@@ -1,4 +1,4 @@
-//! Card "8 · Export": two-sheet .xcs, .xs and .svg downloads.
+//! Card "Export": two-sheet .xcs, .xs and .svg downloads.
 
 use std::collections::HashSet;
 
@@ -36,16 +36,16 @@ fn handle_export(
 ) {
     status.set(None);
     let result = collect_cutout_export_input(
-        place.get().as_ref(),
-        &width_input.get(),
-        &span_width_input.get(),
-        &span_height_input.get(),
-        &map_state.get(),
-        &enabled.get(),
-        &width_factor_input.get(),
-        &frame_width_input.get(),
-        city_name_enabled.get(),
-        material_id.get(),
+        place.get_untracked().as_ref(),
+        &width_input.get_untracked(),
+        &span_width_input.get_untracked(),
+        &span_height_input.get_untracked(),
+        &map_state.get_untracked(),
+        &enabled.get_untracked(),
+        &width_factor_input.get_untracked(),
+        &frame_width_input.get_untracked(),
+        city_name_enabled.get_untracked(),
+        material_id.get_untracked(),
     )
     .and_then(|input| export::export_cutout(&input, format));
     status.set(Some(match result {
@@ -139,7 +139,7 @@ pub fn ExportCard(
 
     view! {
         <section class="card">
-            <h2>{"8 · Export"}</h2>
+            <h2>{"Export"}</h2>
             {move || {
                 catalog_error.clone().map(|message| {
                     view! { <p class="error" role="alert">{message}</p> }
