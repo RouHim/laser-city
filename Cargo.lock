@@ -1154,6 +1154,7 @@ name = "laser-city-frontend"
 version = "0.4.0"
 dependencies = [
  "console_error_panic_hook",
+ "form_urlencoded",
  "gloo-net 0.8.0",
  "js-sys",
  "laser-city-shared",

@@ -16,6 +16,7 @@ mod model;
 mod preview_3d;
 #[cfg(target_arch = "wasm32")]
 mod preview_renderer;
+mod url_config;
 
 fn main() {
     console_error_panic_hook::set_once();
