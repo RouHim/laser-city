@@ -121,7 +121,7 @@ pub fn generate_xcs(
             ));
             processing.push(json!([
                 display_id,
-                processing_entry(layer.style.operation, "PATH")
+                processing_entry(layer.style.operation, "PATH", options.material.as_ref())
             ]));
         }
     }
@@ -141,7 +141,7 @@ pub fn generate_xcs(
         displays.push(frame_display(&frame_id, &group_id, canvas, z_order));
         processing.push(json!([
             frame_id,
-            processing_entry(LaserOperation::VectorCut, "RECT")
+            processing_entry(LaserOperation::VectorCut, "RECT", options.material.as_ref())
         ]));
     }
 
@@ -448,28 +448,41 @@ fn frame_display(id: &str, group_id: &str, canvas: &MmCanvas, z_order: usize) ->
 }
 
 /// Processing entry for one display. XCS stores all operation blocks
-/// with defaults; `processingType` selects the active one.
-fn processing_entry(operation: LaserOperation, display_type: &str) -> Value {
+/// with defaults; `processingType` selects the active one. The cut block
+/// carries the material's official M1 10W recommendation when the bound
+/// material has one, so the laser actually cuts through.
+fn processing_entry(
+    operation: LaserOperation,
+    display_type: &str,
+    material: Option<&XcsMaterial>,
+) -> Value {
     json!({
         "isFill": false,
         "type": display_type,
         "processingType": operation.xcs_processing_type(),
         "data": {
-            "VECTOR_CUTTING": operation_block(LaserOperation::VectorCut),
-            "VECTOR_ENGRAVING": operation_block(LaserOperation::VectorEngrave),
-            "FILL_VECTOR_ENGRAVING": fill_operation_block()
+            "VECTOR_CUTTING": operation_block(LaserOperation::VectorCut, material),
+            "VECTOR_ENGRAVING": operation_block(LaserOperation::VectorEngrave, material),
+            "FILL_VECTOR_ENGRAVING": fill_operation_block(material)
         },
         "processIgnore": false
     })
 }
 
-fn operation_block(operation: LaserOperation) -> Value {
+fn operation_block(operation: LaserOperation, material: Option<&XcsMaterial>) -> Value {
+    let (power, speed) = match (
+        operation,
+        material.and_then(XcsMaterial::official_cut_params),
+    ) {
+        (LaserOperation::VectorCut, Some((power, speed))) => (power, speed),
+        _ => (operation.default_power(), operation.default_speed_mm_s()),
+    };
     json!({
         "materialType": "customize",
         "parameter": {
             "customize": {
-                "power": operation.default_power(),
-                "speed": operation.default_speed_mm_s(),
+                "power": power,
+                "speed": speed,
                 "repeat": 1,
                 "enableKerf": false,
                 "kerfDistance": 0
@@ -478,8 +491,8 @@ fn operation_block(operation: LaserOperation) -> Value {
     })
 }
 
-fn fill_operation_block() -> Value {
-    let mut block = operation_block(LaserOperation::FillVectorEngrave);
+fn fill_operation_block(material: Option<&XcsMaterial>) -> Value {
+    let mut block = operation_block(LaserOperation::FillVectorEngrave, material);
     block["parameter"]["customize"]["density"] = json!(100);
     block["parameter"]["customize"]["bitmapScanMode"] = json!("zMode");
     block
@@ -803,6 +816,8 @@ mod tests {
             name_de: "3mm Lindensperrholz".to_string(),
             thickness_mm: 3.0,
             diameter_mm: None,
+            cut_power: None,
+            cut_speed_mm_s: None,
         }
     }
 
@@ -864,6 +879,8 @@ mod tests {
             name_de: "1,8 mm Runde Edelstahl Erkennungsmarke".to_string(),
             thickness_mm: 1.5,
             diameter_mm: Some(38.0),
+            cut_power: None,
+            cut_speed_mm_s: None,
         });
 
         let value = generate_with_options(&one_road_path(), &options);
@@ -921,5 +938,40 @@ mod tests {
         let displays = value["canvas"][0]["displays"].as_array().expect("displays");
 
         assert_eq!(displays.len(), 1, "cutout already owns the outer cut");
+    }
+
+    fn first_processing(value: &serde_json::Value) -> &serde_json::Value {
+        &value["device"]["data"]["value"][0][1]["displays"]["value"][0][1]
+    }
+
+    #[test]
+    fn given_material_with_official_cut_params_when_generating_xcs_then_cut_block_uses_official_values()
+     {
+        let mut options = sample_options();
+        options.material = crate::material::find_material(1);
+
+        let value = generate_with_options(&one_road_path(), &options);
+
+        let cut = &first_processing(&value)["data"]["VECTOR_CUTTING"]["parameter"]["customize"];
+        assert_eq!(cut["power"], json!(100));
+        assert_eq!(cut["speed"], json!(6.0));
+        // Inactive operation blocks keep their generic defaults.
+        let engrave =
+            &first_processing(&value)["data"]["VECTOR_ENGRAVING"]["parameter"]["customize"];
+        assert_eq!(engrave["power"], json!(30));
+        assert_eq!(engrave["speed"], json!(100.0));
+    }
+
+    #[test]
+    fn given_material_without_official_cut_params_when_generating_xcs_then_cut_block_keeps_defaults()
+     {
+        let mut options = sample_options();
+        options.material = crate::material::find_material(1424);
+
+        let value = generate_with_options(&one_road_path(), &options);
+
+        let cut = &first_processing(&value)["data"]["VECTOR_CUTTING"]["parameter"]["customize"];
+        assert_eq!(cut["power"], json!(80));
+        assert_eq!(cut["speed"], json!(10.0));
     }
 }

@@ -4,14 +4,18 @@
     "name_en": "1/8\"(3mm) Basswood Plywood",
     "name_de": "3mm Lindensperrholz",
     "thickness_mm": 3,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 100,
+    "cut_speed_mm_s": 6
   },
   {
     "id": 8,
     "name_en": "1/8\"(3mm) Walnut Plywood",
     "name_de": "3mm Walnuss Sperrholz",
     "thickness_mm": 3,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 100,
+    "cut_speed_mm_s": 3
   },
   {
     "id": 145,
@@ -32,7 +36,9 @@
     "name_en": "1/8\"(3mm) Black Acrylic",
     "name_de": "3mm schwarzes Acryl",
     "thickness_mm": 3,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 100,
+    "cut_speed_mm_s": 2
   },
   {
     "id": 985,
@@ -67,7 +73,9 @@
     "name_en": "1/8\"(3mm) Pine Ponderosa Plywood",
     "name_de": "3mm Pine Ponderosa Sperrholz",
     "thickness_mm": 3,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 100,
+    "cut_speed_mm_s": 3
   },
   {
     "id": 1135,
@@ -81,14 +89,18 @@
     "name_en": "1/8\"(3mm) Red Oak Plywood",
     "name_de": "3mm Red Oak Sperrholz",
     "thickness_mm": 3,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 100,
+    "cut_speed_mm_s": 3
   },
   {
     "id": 1147,
     "name_en": "Kraft Paper-9oz(300g)",
     "name_de": "Kraftpapier 300g",
     "thickness_mm": 0,
-    "diameter_mm": null
+    "diameter_mm": null,
+    "cut_power": 90,
+    "cut_speed_mm_s": 40
   },
   {
     "id": 1400,

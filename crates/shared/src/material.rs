@@ -4,7 +4,11 @@
 //! (reduced from the xTool Studio catalog verified in
 //! `docs/material-xcs-report.md`). Parsing happens on every call, like
 //! the embedded font in [`crate::outline_text`]: no global state,
-//! wasm-safe.
+//! wasm-safe. Besides names and dimensions the catalog carries the
+//! official M1 10W LASER_PLANE VECTOR_CUTTING recommendation per
+//! material where xTool publishes one (extracted from the Studio
+//! IndexedDB cache, see `docs/material-xcs-report.md`); the writers use
+//! it for the cut operation block so the laser cuts through.
 //!
 //! Format facts (verified against xTool Studio 36.2.0): `material: 0` is
 //! the "Unknown Material" sentinel. A real material needs the numeric id
@@ -27,6 +31,23 @@ pub struct XcsMaterial {
     pub thickness_mm: f64,
     /// Diameter in millimeters for round material; `None` for flat sheets.
     pub diameter_mm: Option<f64>,
+    /// Official M1 10W LASER_PLANE VECTOR_CUTTING power in percent, when
+    /// xTool publishes a recommendation for this material (source:
+    /// `probe/m1-material-catalog.json` `mlmParams`). `None` means the
+    /// generic [`crate::layer::LaserOperation`] default applies.
+    #[serde(default)]
+    pub cut_power: Option<u32>,
+    /// Official M1 10W LASER_PLANE VECTOR_CUTTING speed in mm/s.
+    #[serde(default)]
+    pub cut_speed_mm_s: Option<f64>,
+}
+
+impl XcsMaterial {
+    /// Official M1 10W cut recommendation (power percent, speed mm/s)
+    /// when xTool publishes one for this material.
+    pub fn official_cut_params(&self) -> Option<(u32, f64)> {
+        Some((self.cut_power?, self.cut_speed_mm_s?))
+    }
 }
 
 const M1_MATERIALS_JSON: &str = include_str!("m1_materials.json");
@@ -121,5 +142,21 @@ mod tests {
 
         assert_eq!(dog_tag.diameter_mm, Some(38.0));
         assert_eq!(dog_tag.thickness_mm, 1.5);
+    }
+
+    #[test]
+    fn given_basswood_when_reading_official_cut_params_then_m1_10w_recommendation() {
+        let basswood = find_material(1).expect("id 1 exists in the catalog");
+
+        assert_eq!(basswood.official_cut_params(), Some((100, 6.0)));
+    }
+
+    #[test]
+    fn given_corrugated_cardboard_when_reading_official_cut_params_then_none() {
+        // xTool publishes no LASER_PLANE VECTOR_CUTTING recommendation for
+        // corrugated cardboard on the M1; the generic default applies.
+        let cardboard = find_material(1424).expect("id 1424 exists in the catalog");
+
+        assert_eq!(cardboard.official_cut_params(), None);
     }
 }
