@@ -470,7 +470,10 @@ fn processing_entry(
 }
 
 fn operation_block(operation: LaserOperation, material: Option<&XcsMaterial>) -> Value {
-    let (power, speed) = match (operation, material.and_then(XcsMaterial::official_cut_params)) {
+    let (power, speed) = match (
+        operation,
+        material.and_then(XcsMaterial::official_cut_params),
+    ) {
         (LaserOperation::VectorCut, Some((power, speed))) => (power, speed),
         _ => (operation.default_power(), operation.default_speed_mm_s()),
     };
@@ -942,7 +945,8 @@ mod tests {
     }
 
     #[test]
-    fn given_material_with_official_cut_params_when_generating_xcs_then_cut_block_uses_official_values() {
+    fn given_material_with_official_cut_params_when_generating_xcs_then_cut_block_uses_official_values()
+     {
         let mut options = sample_options();
         options.material = crate::material::find_material(1);
 
@@ -952,13 +956,15 @@ mod tests {
         assert_eq!(cut["power"], json!(100));
         assert_eq!(cut["speed"], json!(6.0));
         // Inactive operation blocks keep their generic defaults.
-        let engrave = &first_processing(&value)["data"]["VECTOR_ENGRAVING"]["parameter"]["customize"];
+        let engrave =
+            &first_processing(&value)["data"]["VECTOR_ENGRAVING"]["parameter"]["customize"];
         assert_eq!(engrave["power"], json!(30));
         assert_eq!(engrave["speed"], json!(100.0));
     }
 
     #[test]
-    fn given_material_without_official_cut_params_when_generating_xcs_then_cut_block_keeps_defaults() {
+    fn given_material_without_official_cut_params_when_generating_xcs_then_cut_block_keeps_defaults()
+     {
         let mut options = sample_options();
         options.material = crate::material::find_material(1424);
 

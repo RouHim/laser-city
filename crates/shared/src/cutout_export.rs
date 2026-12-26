@@ -223,9 +223,9 @@ mod tests {
         let backing_value = generate_xcs_value(&backing, 1424);
 
         fn cut_block(value: &serde_json::Value) -> &serde_json::Value {
-        &value["device"]["data"]["value"][0][1]["displays"]["value"][0][1]["data"]
-            ["VECTOR_CUTTING"]["parameter"]["customize"]
-    }
+            &value["device"]["data"]["value"][0][1]["displays"]["value"][0][1]["data"]["VECTOR_CUTTING"]
+                ["parameter"]["customize"]
+        }
         // Basswood has an official M1 10W recommendation (100% / 6 mm/s).
         assert_eq!(cut_block(&top_value)["power"], serde_json::json!(100));
         assert_eq!(cut_block(&top_value)["speed"], serde_json::json!(6.0));
