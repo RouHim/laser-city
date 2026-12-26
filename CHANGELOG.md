@@ -1,3 +1,10 @@
+## [0.5.1](https://github.com/RouHim/laser-city/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Performance Improvements
+
+* debounce the 2D preview geometry build ([#14](https://github.com/RouHim/laser-city/issues/14)) ([aee3fa6](https://github.com/RouHim/laser-city/commit/aee3fa64c7c810f81e83e084c86e49f5b3829df9))
+
 # [0.5.0](https://github.com/RouHim/laser-city/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 
