@@ -53,7 +53,7 @@ impl Drop for RendererSlot {
 }
 
 struct Controller {
-    preview: Memo<PreviewState>,
+    preview: ReadSignal<PreviewState>,
     mesh_state: RwSignal<MeshState>,
     refreshing: RwSignal<bool>,
     renderer_error: RwSignal<Option<String>>,
@@ -66,7 +66,7 @@ struct Controller {
 }
 
 impl Controller {
-    fn new(preview: Memo<PreviewState>) -> Self {
+    fn new(preview: ReadSignal<PreviewState>) -> Self {
         Self {
             preview,
             mesh_state: RwSignal::new(MeshState::Idle),
@@ -276,7 +276,7 @@ struct DragState {
 }
 
 #[component]
-pub fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
+pub fn Preview3D(preview: ReadSignal<PreviewState>) -> impl IntoView {
     let controller = Rc::new(Controller::new(preview));
     let view_signals = ViewSignals::new(&controller);
     let canvas_ref = NodeRef::new();

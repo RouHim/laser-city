@@ -8,7 +8,7 @@ use crate::preview_3d::Preview3D;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[component]
-fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
+fn Preview3D(preview: ReadSignal<PreviewState>) -> impl IntoView {
     view! {
         <div class="preview-overlay">
             <p>{move || {
@@ -21,7 +21,7 @@ fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
 
 #[component]
 pub fn PreviewCard(
-    preview: Memo<PreviewState>,
+    preview: ReadSignal<PreviewState>,
     svg: Memo<String>,
     mode: RwSignal<PreviewMode>,
 ) -> impl IntoView {

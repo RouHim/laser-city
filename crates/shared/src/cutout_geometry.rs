@@ -490,42 +490,194 @@ fn consider_connection(best: &mut Option<Connection>, from: MmPoint, to: MmPoint
     }
 }
 
-/// Finds the closest boundary points when the gap can be bridged. The
-/// bounding-box check avoids quadratic segment work for distant components.
-fn nearest_connection(
-    first: &CutoutPolygon,
-    second: &CutoutPolygon,
-    first_bounds: Bounds,
-    second_bounds: Bounds,
-    max_gap_mm: f64,
-) -> Option<Connection> {
-    if bounds_distance(first_bounds, second_bounds) > max_gap_mm {
-        return None;
+/// Cell capacity of one segment's bounding box in the connection search
+/// grid; segments spanning more cells are scanned directly per query.
+const MAX_SEGMENT_GRID_CELLS: i64 = 64;
+
+/// Grid cell edge length for the connection search: the bridge gap, so a
+/// query square around a point covers at most 3x3 cells.
+const CONNECTION_GRID_CELL_MM: f64 = MAX_BRIDGE_GAP_MM;
+
+/// Endpoint count up to which a side is scanned linearly instead of via
+/// its endpoint grid; below this a grid query costs more than the scan.
+const LINEAR_SCAN_ENDPOINT_LIMIT: usize = 128;
+
+/// Uniform-grid index over one component's boundary rings. Built once per
+/// `connect_components` call; nearest-connection queries then only visit
+/// endpoints and segments that can actually lie within the bridge gap
+/// instead of scanning every segment pair.
+struct ComponentIndex {
+    bounds: Bounds,
+    endpoints: Vec<MmPoint>,
+    segments: Vec<(MmPoint, MmPoint)>,
+    /// Cell -> indices of segments whose bounding box touches the cell.
+    segment_grid: HashMap<(i32, i32), Vec<u32>>,
+    /// Segments whose bounding box spans more than MAX_SEGMENT_GRID_CELLS
+    /// cells; they are scanned directly on every query.
+    long_segments: Vec<u32>,
+    /// Cell -> indices of endpoints inside the cell.
+    endpoint_grid: HashMap<(i32, i32), Vec<u32>>,
+}
+
+fn grid_cell(coordinate: f64) -> i32 {
+    (coordinate / CONNECTION_GRID_CELL_MM).floor() as i32
+}
+
+fn grid_cell_range(min: f64, max: f64) -> (i32, i32) {
+    (grid_cell(min), grid_cell(max))
+}
+
+impl ComponentIndex {
+    fn new(polygon: &CutoutPolygon) -> Self {
+        let mut endpoints = Vec::new();
+        let mut segments = Vec::new();
+        for ring in std::iter::once(&polygon.outer).chain(polygon.holes.iter()) {
+            endpoints.extend(ring.iter().copied());
+            segments.extend(ring.windows(2).map(|pair| (pair[0], pair[1])));
+        }
+        let mut index = Self {
+            bounds: polygon_bounds(polygon),
+            endpoints,
+            segments,
+            segment_grid: HashMap::new(),
+            long_segments: Vec::new(),
+            endpoint_grid: HashMap::new(),
+        };
+        for (segment_index, &(start, end)) in index.segments.iter().enumerate() {
+            let (min_x, max_x) = (start.x.min(end.x), start.x.max(end.x));
+            let (min_y, max_y) = (start.y.min(end.y), start.y.max(end.y));
+            let (cell_min_x, cell_max_x) = grid_cell_range(min_x, max_x);
+            let (cell_min_y, cell_max_y) = grid_cell_range(min_y, max_y);
+            let width = i64::from(cell_max_x) - i64::from(cell_min_x) + 1;
+            let height = i64::from(cell_max_y) - i64::from(cell_min_y) + 1;
+            if width * height > MAX_SEGMENT_GRID_CELLS {
+                index.long_segments.push(segment_index as u32);
+                continue;
+            }
+            for x in cell_min_x..=cell_max_x {
+                for y in cell_min_y..=cell_max_y {
+                    index
+                        .segment_grid
+                        .entry((x, y))
+                        .or_default()
+                        .push(segment_index as u32);
+                }
+            }
+        }
+        for (endpoint_index, point) in index.endpoints.iter().enumerate() {
+            index
+                .endpoint_grid
+                .entry((grid_cell(point.x), grid_cell(point.y)))
+                .or_default()
+                .push(endpoint_index as u32);
+        }
+        index
     }
-    let first_rings = std::iter::once(&first.outer).chain(first.holes.iter());
-    let second_rings: Vec<&Vec<MmPoint>> = std::iter::once(&second.outer)
-        .chain(second.holes.iter())
-        .collect();
-    let mut best = None;
-    for first_ring in first_rings {
-        for second_ring in &second_rings {
-            for first_segment in first_ring.windows(2) {
-                for second_segment in second_ring.windows(2) {
-                    for point in [first_segment[0], first_segment[1]] {
-                        let (distance, projection) =
-                            point_segment_connection(point, second_segment[0], second_segment[1]);
-                        consider_connection(&mut best, point, projection, distance);
-                    }
-                    for point in [second_segment[0], second_segment[1]] {
-                        let (distance, projection) =
-                            point_segment_connection(point, first_segment[0], first_segment[1]);
-                        consider_connection(&mut best, projection, point, distance);
-                    }
+}
+
+/// Distance from a point to a bounding box; zero when inside.
+fn point_bounds_distance(point: MmPoint, bounds: Bounds) -> f64 {
+    let dx = (bounds.min_x - point.x)
+        .max(point.x - bounds.max_x)
+        .max(0.0);
+    let dy = (bounds.min_y - point.y)
+        .max(point.y - bounds.max_y)
+        .max(0.0);
+    dx.hypot(dy)
+}
+
+/// Calls `visit` for every segment of `index` that can lie within `limit`
+/// of `point`: the grid cells around the point plus the long-segment list.
+fn for_each_near_segment(
+    point: MmPoint,
+    index: &ComponentIndex,
+    limit: f64,
+    visit: &mut impl FnMut(MmPoint, (MmPoint, MmPoint)),
+) {
+    let (cell_min_x, cell_max_x) = grid_cell_range(point.x - limit, point.x + limit);
+    let (cell_min_y, cell_max_y) = grid_cell_range(point.y - limit, point.y + limit);
+    for x in cell_min_x..=cell_max_x {
+        for y in cell_min_y..=cell_max_y {
+            if let Some(indices) = index.segment_grid.get(&(x, y)) {
+                for &segment_index in indices {
+                    visit(point, index.segments[segment_index as usize]);
                 }
             }
         }
     }
-    best.filter(|connection| connection.distance <= max_gap_mm + 0.000_001)
+    for &segment_index in &index.long_segments {
+        visit(point, index.segments[segment_index as usize]);
+    }
+}
+
+/// Calls `visit` for every (endpoint of `endpoints_side`, segment of
+/// `segments_side`) pair that can lie within `limit`: endpoints near the
+/// other bounding box, segments near the endpoint. Both directions
+/// together cover every pair whose distance can win the nearest
+/// connection, so pruning never changes the result.
+fn for_each_reachable_pair(
+    endpoints_side: &ComponentIndex,
+    segments_side: &ComponentIndex,
+    limit: f64,
+    mut visit: impl FnMut(MmPoint, (MmPoint, MmPoint)),
+) {
+    // Small sides are scanned linearly; large sides use their endpoint
+    // grid so a huge counterpart bounding box does not cost a full scan.
+    if endpoints_side.endpoints.len() <= LINEAR_SCAN_ENDPOINT_LIMIT {
+        for &point in &endpoints_side.endpoints {
+            if point_bounds_distance(point, segments_side.bounds) > limit {
+                continue;
+            }
+            for_each_near_segment(point, segments_side, limit, &mut visit);
+        }
+        return;
+    }
+    let (cell_min_x, cell_max_x) = grid_cell_range(
+        segments_side.bounds.min_x - limit,
+        segments_side.bounds.max_x + limit,
+    );
+    let (cell_min_y, cell_max_y) = grid_cell_range(
+        segments_side.bounds.min_y - limit,
+        segments_side.bounds.max_y + limit,
+    );
+    for x in cell_min_x..=cell_max_x {
+        for y in cell_min_y..=cell_max_y {
+            let Some(indices) = endpoints_side.endpoint_grid.get(&(x, y)) else {
+                continue;
+            };
+            for &endpoint_index in indices {
+                let point = endpoints_side.endpoints[endpoint_index as usize];
+                if point_bounds_distance(point, segments_side.bounds) > limit {
+                    continue;
+                }
+                for_each_near_segment(point, segments_side, limit, &mut visit);
+            }
+        }
+    }
+}
+
+/// Finds the closest boundary points when the gap can be bridged. The
+/// per-component grids keep the segment work proportional to the pairs
+/// that can actually lie within the bridge gap.
+fn nearest_connection(
+    first: &ComponentIndex,
+    second: &ComponentIndex,
+    max_gap_mm: f64,
+) -> Option<Connection> {
+    if bounds_distance(first.bounds, second.bounds) > max_gap_mm {
+        return None;
+    }
+    let limit = max_gap_mm + 0.000_001;
+    let mut best = None;
+    for_each_reachable_pair(first, second, limit, |point, segment| {
+        let (distance, projection) = point_segment_connection(point, segment.0, segment.1);
+        consider_connection(&mut best, point, projection, distance);
+    });
+    for_each_reachable_pair(second, first, limit, |point, segment| {
+        let (distance, projection) = point_segment_connection(point, segment.0, segment.1);
+        consider_connection(&mut best, projection, point, distance);
+    });
+    best.filter(|connection| connection.distance <= limit)
 }
 
 fn expanded_cell_range(bounds: Bounds) -> (i32, i32, i32, i32) {
@@ -602,16 +754,13 @@ fn connect_components(
             "cutout frame component is missing".to_string(),
         ));
     }
-    let bounds: Vec<Bounds> = components.iter().map(polygon_bounds).collect();
+    let indices: Vec<ComponentIndex> = components.iter().map(ComponentIndex::new).collect();
+    let bounds: Vec<Bounds> = indices.iter().map(|index| index.bounds).collect();
     let mut adjacency: Vec<Vec<(usize, Connection)>> = vec![Vec::new(); count];
     for (first, second) in candidate_pairs(&bounds)? {
-        if let Some(connection) = nearest_connection(
-            &components[first],
-            &components[second],
-            bounds[first],
-            bounds[second],
-            MAX_BRIDGE_GAP_MM,
-        ) {
+        if let Some(connection) =
+            nearest_connection(&indices[first], &indices[second], MAX_BRIDGE_GAP_MM)
+        {
             adjacency[first].push((second, connection));
             adjacency[second].push((first, connection.reversed()));
         }
@@ -1317,6 +1466,54 @@ mod tests {
         assert!(
             elapsed < std::time::Duration::from_secs(10),
             "sparse connection search took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn given_dense_map_with_large_component_when_building_cutout_then_connection_search_finishes_quickly()
+     {
+        // Mirrors the real-world failure pattern: a road network that
+        // unions into one component with thousands of segments, plus
+        // many small islands inside the bridge gap. The nearest-connection
+        // search must not scan every segment pair of every candidate pair.
+        let mut input = CutoutInput::new(200.0, 200.0);
+        for index in 0..12 {
+            let offset = 14.0 + index as f64 * 15.0;
+            let mut horizontal = Vec::new();
+            let mut vertical = Vec::new();
+            for step in 0..60 {
+                let along = 6.0 + step as f64 * 3.2;
+                let wobble = if step % 2 == 0 { -1.5 } else { 1.5 };
+                horizontal.push(point(along, offset + wobble));
+                vertical.push(point(offset + wobble, along));
+            }
+            input.linear_paths.push(LinearPath {
+                points: horizontal,
+                width_mm: 1.4,
+            });
+            input.linear_paths.push(LinearPath {
+                points: vertical,
+                width_mm: 1.4,
+            });
+        }
+        for row in 0..36 {
+            for column in 0..36 {
+                let x = 9.0 + column as f64 * 5.0;
+                let y = 9.0 + row as f64 * 5.0;
+                input
+                    .island_paths
+                    .push(rectangle(x, y, x + 2.5, y + 2.5).outer);
+            }
+        }
+
+        let started = std::time::Instant::now();
+        let geometry = build_cutout(&input).expect("dense cutout");
+        let elapsed = started.elapsed();
+
+        assert!(!geometry.retained_polygons.is_empty());
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "dense connection search took {elapsed:?}"
         );
     }
 
