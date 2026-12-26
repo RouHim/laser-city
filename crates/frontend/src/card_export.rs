@@ -214,6 +214,9 @@ pub fn ExportCard(
             <p class="hint">
                 {"XCS ist für die xTool M1 (10 W) voreingestellt. Der Browser kann nach der Erlaubnis für mehrere Downloads fragen; bitte beide Dateien zulassen."}
             </p>
+            <p class="hint">
+                {"Zur 3D-Vorschau in xTool Studio: Sie zeigt Material-Tiefenschnitte (Oben/Mitte/Unten) und kann laut xTool erheblich vom Endergebnis abweichen. Unsere 3D-Vorschau zeigt das beabsichtigte Endprodukt aus denselben Schnittdaten wie dieser Export."}
+            </p>
             {move || {
                 export_status.get().map(|status| match status {
                     ExportStatus::Success {

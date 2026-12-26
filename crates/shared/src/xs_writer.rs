@@ -1081,6 +1081,8 @@ mod tests {
             name_de: "3mm Lindensperrholz".to_string(),
             thickness_mm: 3.0,
             diameter_mm: None,
+            cut_power: None,
+            cut_speed_mm_s: None,
         }
     }
 
@@ -1151,6 +1153,8 @@ mod tests {
             name_de: "1,8 mm Runde Edelstahl Erkennungsmarke".to_string(),
             thickness_mm: 1.5,
             diameter_mm: Some(38.0),
+            cut_power: None,
+            cut_speed_mm_s: None,
         });
 
         let entries = generate_with(&one_road_path(), &options);
