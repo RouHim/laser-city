@@ -1,11 +1,14 @@
 //! Pure frontend composition of map DTOs into physical cutout previews.
 
+use std::sync::Arc;
+
 use laser_city_shared::cutout_export::top_sheet;
 use laser_city_shared::cutout_geometry::{
     CutoutGeometry, CutoutInput, CutoutWarning, LinearPath, build_cutout,
 };
 use laser_city_shared::geometry::project_path;
 use laser_city_shared::layer::Layer;
+use laser_city_shared::material::find_material;
 use laser_city_shared::mm_canvas::{MmCanvas, MmPoint};
 use laser_city_shared::road_class;
 use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
@@ -142,6 +145,22 @@ pub fn build_cutout_preview(input: &ExportInput) -> Result<PreviewData, String> 
         .filter(|layer| !matches!(layer.style.layer, Layer::Cutout))
         .map(|layer| layer.paths.len())
         .sum();
+    let top_thickness_mm = input
+        .material
+        .as_ref()
+        .map(|material| material.thickness_mm)
+        .or_else(|| find_material(1).map(|material| material.thickness_mm))
+        .ok_or_else(|| {
+            "Das Standardmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
+                .to_string()
+        })?;
+    let backing_thickness_mm = find_material(1424)
+        .map(|material| material.thickness_mm)
+        .ok_or_else(|| {
+            "Das Rückseitenmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
+                .to_string()
+        })?;
+    let warnings = warning_messages(&geometry);
     Ok(PreviewData {
         svg,
         width_mm: canvas.width_mm(),
@@ -150,7 +169,10 @@ pub fn build_cutout_preview(input: &ExportInput) -> Result<PreviewData, String> 
         frame_width_mm: geometry.frame_width_mm,
         omitted_components: geometry.omitted_components,
         bridge_count: geometry.bridge_count,
-        warnings: warning_messages(&geometry),
+        warnings,
+        geometry: Arc::new(geometry),
+        top_thickness_mm,
+        backing_thickness_mm,
     })
 }
 
@@ -361,6 +383,24 @@ mod tests {
                 .iter()
                 .any(|message| message.contains("1 nicht verbundene Teile"))
         );
+    }
+
+    #[test]
+    fn given_preview_when_building_3d_meshes_then_it_uses_preview_geometry_and_material_thicknesses()
+     {
+        let preview = build_cutout_preview(&input(MapResponse { layers: Vec::new() }))
+            .expect("text-only cutout preview");
+
+        assert_eq!(preview.top_thickness_mm, 3.0);
+        assert_eq!(preview.backing_thickness_mm, 3.5);
+        let meshes = laser_city_shared::preview_mesh::build_preview_meshes(
+            &preview.geometry,
+            preview.top_thickness_mm,
+            preview.backing_thickness_mm,
+        )
+        .expect("meshes from the exact preview geometry");
+        assert!(!meshes.top.indices.is_empty());
+        assert!(!meshes.backing.indices.is_empty());
     }
 
     #[test]

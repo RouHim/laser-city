@@ -465,6 +465,163 @@ input:focus-visible {
   display: block;
 }
 
+.preview-mode-switch {
+  display: flex;
+  width: max-content;
+  margin: 0 0 12px;
+}
+
+.preview-mode-switch .segment {
+  min-width: 64px;
+}
+
+.preview-3d {
+  width: 100%;
+}
+
+.preview-3d-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-height: 260px;
+  background: #e0e0e3;
+}
+
+.preview-3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline: none;
+}
+
+.preview-3d-canvas:active {
+  cursor: grabbing;
+}
+
+.preview-3d-canvas:focus-visible {
+  box-shadow: inset 0 0 0 3.5px var(--focus-ring);
+}
+
+.preview-3d-refresh {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  color: var(--text);
+  background: var(--material);
+  border: 1px solid var(--material-edge);
+  border-radius: 9px;
+  backdrop-filter: blur(20px) saturate(180%);
+  font-size: 12px;
+}
+
+.preview-3d-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--material);
+}
+
+.preview-3d-layer-row {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.preview-3d-layer-row .check-row {
+  padding: 5px 7px;
+  font-size: 13px;
+}
+
+.preview-3d-explode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 180px;
+  font-size: 13px;
+}
+
+.preview-3d-explode input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.preview-3d-explode input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-3d-explode output {
+  min-width: 42px;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-3d-controls button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.preview-3d .hint,
+.preview-3d .warning {
+  margin: 8px 12px 10px;
+  color: #69696e;
+}
+
+input[type="range"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3.5px var(--focus-ring);
+  border-radius: 9px;
+}
+
+@media (max-width: 600px) {
+  .preview-3d-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .preview-3d-explode {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .preview-3d-controls button {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 400px) {
+  .preview-3d-stage {
+    aspect-ratio: 1;
+    min-height: 0;
+  }
+
+  .preview-3d-explode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .preview-3d-explode > span {
+    grid-column: 1 / -1;
+  }
+
+  .preview-3d-explode input[type="range"] {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 .preview-overlay {
   position: absolute;
   inset: 0;

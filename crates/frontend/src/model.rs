@@ -5,10 +5,11 @@
 //! live in `api`, `download` and `export`.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use laser_city_shared::bbox::LatLonBbox;
 use laser_city_shared::cutout_geometry::{
-    MAX_FRAME_WIDTH_MM, MAX_WIDTH_FACTOR, MIN_FRAME_WIDTH_MM, MIN_WIDTH_FACTOR,
+    CutoutGeometry, MAX_FRAME_WIDTH_MM, MAX_WIDTH_FACTOR, MIN_FRAME_WIDTH_MM, MIN_WIDTH_FACTOR,
 };
 use laser_city_shared::error::GeoError;
 use laser_city_shared::geometry::project_path;
@@ -40,9 +41,13 @@ pub enum MapState {
 }
 
 /// Fully rendered preview data.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PreviewData {
     pub svg: String,
+    /// Exact physical geometry shared by the 2D and 3D previews.
+    pub geometry: Arc<CutoutGeometry>,
+    pub top_thickness_mm: f64,
+    pub backing_thickness_mm: f64,
     pub width_mm: f64,
     pub height_mm: f64,
     pub way_count: usize,
@@ -50,6 +55,31 @@ pub struct PreviewData {
     pub omitted_components: usize,
     pub bridge_count: usize,
     pub warnings: Vec<String>,
+}
+
+impl PartialEq for PreviewData {
+    fn eq(&self, other: &Self) -> bool {
+        // Immutable geometry uses pointer identity to avoid comparing every path.
+        // A new allocation conservatively requests an update even for equal values.
+        Arc::ptr_eq(&self.geometry, &other.geometry)
+            && self.svg == other.svg
+            && self.top_thickness_mm == other.top_thickness_mm
+            && self.backing_thickness_mm == other.backing_thickness_mm
+            && self.width_mm == other.width_mm
+            && self.height_mm == other.height_mm
+            && self.way_count == other.way_count
+            && self.frame_width_mm == other.frame_width_mm
+            && self.omitted_components == other.omitted_components
+            && self.bridge_count == other.bridge_count
+            && self.warnings == other.warnings
+    }
+}
+
+/// Selects the visible representation inside the preview card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewMode {
+    TwoD,
+    ThreeD,
 }
 
 /// State of the live preview.

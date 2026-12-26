@@ -2,46 +2,48 @@
 version: 1
 slug: "crates-frontend-style-css"
 primary_target: "crates/frontend/style.css"
-related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/card_settings.rs","crates/frontend/src/card_preview.rs","crates/frontend/src/card_export.rs"]
+related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/card_settings.rs","crates/frontend/src/card_preview.rs","crates/frontend/src/card_export.rs","crates/frontend/src/preview_3d.rs"]
 ---
 
 # Surface Brief: laser-city Frontend
 
 Scope: crates/frontend (style.css, index.html, app.rs, settings/preview/export
 cards) — Optik nach Apple HIG, bestehendes DOM und Funktion bleiben erhalten,
-soweit der freigegebene Cutout-Workflow sie nicht ersetzt. Mode: Operate.
+soweit der freigegebene Cutout-Workflow und die 3D-Vorschau sie erweitern. Mode: Operate.
 Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
 → Light/Dark folgt dem System (prefers-color-scheme), beide voll ausgearbeitet.
 
 ## Direction contract
 
 - **THESIS:** Die App soll sich wie eine native macOS-App anfühlen — Apple HIG mit echten
-  Materials, SF-artiger Typografie, ruhiger Dichte. Refused: generischer Dashboard-Look
-  (flache Weißkarten, harte Border, System-Font-Fallback auf Linux) und eine plump
-  wirkende kleingeschriebene Wortmarke mit Bindestrich.
+  Materials, SF-artiger Typografie, ruhiger Dichte. Die 3D-Vorschau macht das physische
+  Zweiblatt-Produkt unmittelbar prüfbar, ohne einen generischen 3D-Editor oder eine
+  vorgetäuschte Lasersimulation zu werden.
 - **OWN-WORLD:** Apple-Systempalette (Label/Secondary-Grau, Systemblau #007aff / #0a84ff,
   systemFills rgba(120,120,128,…)), transluzente Karten mit blur(30px) saturate(180%) über
-  einem farbigen Ambient-Mesh (macOS-Wallpaper-Art), gruppierte Listen mit runden Hover-Zeilen
-  (macOS System Settings), Pill-Segmented-Control, Large-Title-Hierarchie. Inter als selbst
-  gehosteter SF-Pro-Ersatz (OFL, Variable Font) — Grund: gepinntes World verlangt SF-Metrics,
-  SF Pro ist nicht redistributable, Inter ist der OFL-lizenzierte Standard-Match.
+  einem farbigen Ambient-Mesh, gruppierte Listen mit runden Hover-Zeilen, Pill-Segmented-Control,
+  Large-Title-Hierarchie. Inter als selbst gehosteter SF-Pro-Ersatz (OFL). Die 3D-Fläche nutzt
+  eine ruhige neutrale Bühne, schematische Materialfarben, weiches Licht und dieselben
+  Segmented-Control-, Checkbox- und Slider-Patterns wie der Rest der App.
 - **STORY:** Ort suchen → Ausschnitt/Breite/Layer und physische Steg-/Rahmenbreite
-  einstellen → optional Stadtname und Material wählen → Live-Vorschau der Schneidegeometrie
-  mit Warnungen → .xcs/.xs/.svg als Oberseiten-/Rückseitenpaar exportieren. Alles in einem
-  Fenster; die Glas-Karten lassen den Arbeitsbereich als schwebende Ebene über dem Desktop
-  spürbar werden.
+  einstellen → optional Stadtname und Material wählen → in der Live-Vorschau zwischen 2D und 3D
+  wechseln → im 3D-Modus Oberseite/Rückseite schalten, das Teil drehen und bei Bedarf
+  auseinanderziehen → Warnungen prüfen → .xcs/.xs/.svg als Oberseiten-/Rückseitenpaar exportieren.
+  Alles in einem Fenster; 2D und Export bleiben unverändert.
 - **FIRST VIEWPORT:** Header nur mit Large Title; zweispaltig: links 380px-Kontrollspalte
-  (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte
-  mit Papier-Fläche. Die angezeigte Wortmarke bleibt **Laser City**, Inter 600, -0.015em,
-  line-height 1.15, nowrap und text-wrap balance; Produkt- und Repository-Name bleibt laser-city.
-- **FORM:** Gepinnte Richtung, kein Roll. User-Worte: "für den style folge einfach:
-  https://developer.apple.com/design/human-interface-guidelines/materials und
-  https://developer.apple.com/design/" (PRODUCT.md Brand Commitments), im Chat bestätigt:
-  "Optik (Apple-Look)". Wortmarken-Richtung durch User-Prompt und Accept entschieden.
+  (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte.
+  Über der Preview-Fläche sitzt ein kompakter „2D | 3D“-Umschalter; 2D bleibt Standard und zeigt
+  weiterhin die Papier-Fläche. 3D füllt denselben Rahmen mit dem zentrierten Zweiblatt-Modell;
+  darunter liegen zwei kleine Layer-Schalter, der Explosionsregler, ein Reset-Knopf und der Hinweis
+  „Schematische Materialvorschau“. Die Wortmarke bleibt **Laser City**, Inter 600, -0.015em.
+- **FORM:** Gepinnte Richtung und lokal erweiterte Preview, kein Roll. User-Worte: "für den style
+  folge einfach: https://developer.apple.com/design/human-interface-guidelines/materials und
+  https://developer.apple.com/design/"; 3D-Umfang in Grilling-Runden bestätigt: "passt alles".
   seed: none (pinned).
 - **SIGNATURE MOVE:** Lebendige Materials — langsam driftender Ambient-Mesh (60s,
-  prefers-reduced-motion respektiert), den die Glas-Karten sichtbar brechen; Mikro-Interaktion
-  Button-active scale(0.97).
+  prefers-reduced-motion respektiert), den die Glas-Karten sichtbar brechen; in 3D ist die
+  direkte Manipulation des physischen Teils die Signature Interaction: links drehen, rechts/Shift
+  verschieben, Rad zoomen, Explosionsregler trennt die beiden Materialien ohne Transition-Overkill.
 - **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
 
 ## Harness-Hinweise (disclosed)
@@ -53,8 +55,6 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
   Emulation.setEmulatedMedia), Ablage in .impeccable/review/ (runtime state, nicht committed).
 - Detektor-Fund "overused-font: Inter" ist per begründeter Ignore-Regel in
   .impeccable/config.json entschärft: Gepinnter Apple-HIG-Brief verlangt SF-Metrics,
-  SF Pro ist nicht redistributable, Inter ist der OFL-Standard-Match (Brief schlägt
-  Pattern-Warning laut new-work.md/craft-floor.md).
+  SF Pro ist nicht redistributable, Inter ist der OFL-Standard-Match.
 - Leptos rendert Komponenten zur Laufzeit; Live-Fallbacks erfolgen über separate
-  HTML-Preview-Dateien unter .impeccable/live/. Der mechanische Accept konnte deren
-  Marker nicht auflösen; frühere Accepts wurden deshalb manuell in app.rs/style.css gemergt.
+  HTML-Preview-Dateien unter .impeccable/live/. Frühere Accepts wurden manuell gemergt.
