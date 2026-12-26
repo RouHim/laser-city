@@ -1,3 +1,11 @@
+# [0.4.0](https://github.com/RouHim/laser-city/compare/v0.3.1...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* add interactive 3D laser layer preview ([#11](https://github.com/RouHim/laser-city/issues/11)) ([3fd6255](https://github.com/RouHim/laser-city/commit/3fd625590d704dce3cb11386b11397d64c33bd98))
+* picture look with class-based road widths, negative water/parks and integrated name plaque ([#10](https://github.com/RouHim/laser-city/issues/10)) ([99f7189](https://github.com/RouHim/laser-city/commit/99f7189b90c304b8a48a4e1e08632c89f90f39ef))
+
 ## [0.3.1](https://github.com/RouHim/laser-city/compare/v0.3.0...v0.3.1) (2026-12-24)
 
 
