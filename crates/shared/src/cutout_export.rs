@@ -214,6 +214,27 @@ mod tests {
     }
 
     #[test]
+    fn given_cutout_geometry_when_generating_xcs_then_cut_params_follow_material_recommendation() {
+        let geometry = geometry();
+        let top = top_sheet(&canvas(40.0, 30.0), &geometry).expect("top sheet");
+        let backing = backing_sheet(&geometry).expect("backing sheet");
+
+        let top_value = generate_xcs_value(&top, 1);
+        let backing_value = generate_xcs_value(&backing, 1424);
+
+        fn cut_block(value: &serde_json::Value) -> &serde_json::Value {
+        &value["device"]["data"]["value"][0][1]["displays"]["value"][0][1]["data"]
+            ["VECTOR_CUTTING"]["parameter"]["customize"]
+    }
+        // Basswood has an official M1 10W recommendation (100% / 6 mm/s).
+        assert_eq!(cut_block(&top_value)["power"], serde_json::json!(100));
+        assert_eq!(cut_block(&top_value)["speed"], serde_json::json!(6.0));
+        // Corrugated cardboard has none; the generic default remains.
+        assert_eq!(cut_block(&backing_value)["power"], serde_json::json!(80));
+        assert_eq!(cut_block(&backing_value)["speed"], serde_json::json!(10.0));
+    }
+
+    #[test]
     fn given_cutout_geometry_when_generating_xs_then_each_sheet_has_its_own_archive() {
         let geometry = geometry();
         let top = top_sheet(&canvas(40.0, 30.0), &geometry).expect("top sheet");
