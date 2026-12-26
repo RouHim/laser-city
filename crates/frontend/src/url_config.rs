@@ -2,6 +2,8 @@ use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
 
+const DEFAULT_MATERIAL_ID: u32 = 1;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SharedPlace {
     pub display_name: String,
@@ -33,7 +35,7 @@ impl Default for UrlConfig {
             width_factor: 1.0,
             frame_width_mm: 6.0,
             city_name_enabled: true,
-            material_id: 1,
+            material_id: DEFAULT_MATERIAL_ID,
         }
     }
 }
@@ -84,7 +86,7 @@ pub fn config_from_raw(
         width_factor: crate::model::parse_width_factor(width_factor_raw)?,
         frame_width_mm: crate::model::parse_frame_width_mm(frame_width_raw)?,
         city_name_enabled,
-        material_id: material_id.unwrap_or(1),
+        material_id: material_id.unwrap_or(DEFAULT_MATERIAL_ID),
     };
     validate_config(&config)?;
     Ok(config)
@@ -133,7 +135,6 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
     let mut lon = None;
     let mut name = None;
     let mut has_config = false;
-    let mut version_seen = false;
     let mut seen_keys = HashSet::new();
 
     for (key, value) in form_urlencoded::parse(query.as_bytes()) {
@@ -147,7 +148,6 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
         }
         match key.as_ref() {
             "v" => {
-                version_seen = true;
                 if value.as_ref() != "1" {
                     return Err(format!(
                         "Die Version „{value}“ der geteilten URL wird nicht unterstützt."
@@ -200,10 +200,6 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
     if !has_config {
         return Ok(None);
     }
-    if !version_seen {
-        return Err("Der geteilten URL fehlt die Versionsangabe „v=1“.".to_string());
-    }
-
     config.place = match (lat, lon, name) {
         (None, None, None) => None,
         (Some(lat), Some(lon), Some(display_name)) if !display_name.trim().is_empty() => {
@@ -237,13 +233,23 @@ fn format_coordinate(value: f64) -> String {
 pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String, String> {
     validate_config(config)?;
     let defaults = UrlConfig::default();
-    let mut serializer = form_urlencoded::Serializer::new(String::new());
     let current_query = current_query.strip_prefix('?').unwrap_or(current_query);
-    for (key, value) in form_urlencoded::parse(current_query.as_bytes()) {
-        if !is_config_key(key.as_ref()) {
-            serializer.append_pair(key.as_ref(), value.as_ref());
+    let mut foreign_query = String::new();
+    for segment in current_query.split('&') {
+        if segment.is_empty() {
+            continue;
+        }
+        let is_known = form_urlencoded::parse(segment.as_bytes())
+            .next()
+            .is_some_and(|(key, _)| is_config_key(key.as_ref()));
+        if !is_known {
+            if !foreign_query.is_empty() {
+                foreign_query.push('&');
+            }
+            foreign_query.push_str(segment);
         }
     }
+    let mut serializer = form_urlencoded::Serializer::new(String::new());
     serializer.append_pair("v", "1");
     if let Some(place) = &config.place {
         serializer.append_pair("lat", &format_coordinate(place.lat));
@@ -280,7 +286,12 @@ pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String
     if config.material_id != defaults.material_id {
         serializer.append_pair("material", &config.material_id.to_string());
     }
-    Ok(serializer.finish())
+    let config_query = serializer.finish();
+    if foreign_query.is_empty() {
+        Ok(config_query)
+    } else {
+        Ok(format!("{foreign_query}&{config_query}"))
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -418,11 +429,24 @@ mod tests {
     }
 
     #[test]
-    fn given_config_without_supported_version_when_parsing_then_rejects_url() {
-        for query in ["lat=52.52&lon=13.405&name=Berlin", "v=2&span_width=2500"] {
-            let message = parse_query(query).expect_err("unsupported URL must fail");
-            assert!(message.contains("Version"), "{message}");
-        }
+    fn given_config_without_version_when_parsing_then_uses_current_version() {
+        let query = "lat=52.52&lon=13.405&name=Berlin";
+        let parsed = parse_query(query)
+            .expect("version-less config uses the current version")
+            .expect("configuration present");
+
+        assert_eq!(parsed.place.as_ref().expect("place").lat, 52.52);
+        assert_eq!(
+            serialize_query(&parsed, query).expect("canonical current-version URL"),
+            "v=1&lat=52.52&lon=13.405&name=Berlin"
+        );
+    }
+
+    #[test]
+    fn given_unsupported_version_when_parsing_then_rejects_url() {
+        let message = parse_query("v=2&span_width=2500").expect_err("unsupported URL must fail");
+
+        assert!(message.contains("Version"), "{message}");
     }
 
     #[test]
@@ -435,6 +459,17 @@ mod tests {
         .expect("valid config");
 
         assert_eq!(query, "utm_source=newsletter&utm_medium=email&v=1");
+    }
+
+    #[test]
+    fn given_raw_foreign_segments_when_serializing_then_preserves_their_exact_encoding() {
+        let query = serialize_query(
+            &default_config(),
+            "foo&space=a%20b&v=1&plus=a+b&span_width=9999",
+        )
+        .expect("valid config");
+
+        assert_eq!(query, "foo&space=a%20b&plus=a+b&v=1");
     }
 
     #[test]

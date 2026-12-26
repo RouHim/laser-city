@@ -18,8 +18,8 @@ use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
     MapState, PreviewMode, PreviewState, SearchState, build_bbox_around,
-    collect_cutout_export_input, parse_frame_width_mm, parse_span_m, parse_width_factor,
-    parse_width_mm,
+    collect_cutout_export_input, format_de_number, parse_frame_width_mm, parse_span_m,
+    parse_width_factor, parse_width_mm,
 };
 use crate::url_config::{
     SharedPlace, UrlConfig, config_from_raw, parse_query, read_browser_query,
@@ -33,12 +33,12 @@ pub fn App() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let search_state = RwSignal::new(SearchState::Idle);
     let place = RwSignal::new(None::<GeocodeResult>);
-    let span_width_input = RwSignal::new(defaults.span_width_m.to_string().replace('.', ","));
-    let span_height_input = RwSignal::new(defaults.span_height_m.to_string().replace('.', ","));
-    let width_input = RwSignal::new(defaults.width_mm.to_string().replace('.', ","));
+    let span_width_input = RwSignal::new(format_de_number(defaults.span_width_m));
+    let span_height_input = RwSignal::new(format_de_number(defaults.span_height_m));
+    let width_input = RwSignal::new(format_de_number(defaults.width_mm));
     let enabled = RwSignal::new(defaults.enabled.clone());
-    let width_factor_input = RwSignal::new(defaults.width_factor.to_string().replace('.', ","));
-    let frame_width_input = RwSignal::new(defaults.frame_width_mm.to_string().replace('.', ","));
+    let width_factor_input = RwSignal::new(format_de_number(defaults.width_factor));
+    let frame_width_input = RwSignal::new(format_de_number(defaults.frame_width_mm));
     let city_name_enabled = RwSignal::new(defaults.city_name_enabled);
     let material_id = RwSignal::new(Some(defaults.material_id));
     let map_state = RwSignal::new(MapState::Idle);
@@ -66,12 +66,12 @@ pub fn App() -> impl IntoView {
             None => None,
         };
         place.set(restored_place);
-        span_width_input.set(config.span_width_m.to_string().replace('.', ","));
-        span_height_input.set(config.span_height_m.to_string().replace('.', ","));
-        width_input.set(config.width_mm.to_string().replace('.', ","));
+        span_width_input.set(format_de_number(config.span_width_m));
+        span_height_input.set(format_de_number(config.span_height_m));
+        width_input.set(format_de_number(config.width_mm));
         enabled.set(config.enabled.clone());
-        width_factor_input.set(config.width_factor.to_string().replace('.', ","));
-        frame_width_input.set(config.frame_width_mm.to_string().replace('.', ","));
+        width_factor_input.set(format_de_number(config.width_factor));
+        frame_width_input.set(format_de_number(config.frame_width_mm));
         city_name_enabled.set(config.city_name_enabled);
         material_id.set(Some(config.material_id));
         Ok(())
@@ -214,14 +214,12 @@ pub fn App() -> impl IntoView {
         if first_url_update.replace(false) {
             return;
         }
-        url_error.set(None);
         let shared_place = current_place.as_ref().map(|current| SharedPlace {
             display_name: current.display_name.clone(),
             lat: current.lat,
             lon: current.lon,
         });
-        // Invalid intermediate input keeps the last valid URL; the existing
-        // preview validation shows the actionable field error.
+        // Invalid intermediate input keeps the last valid URL and any existing URL error.
         let Ok(config) = config_from_raw(
             shared_place,
             &span_width_raw,
@@ -235,6 +233,7 @@ pub fn App() -> impl IntoView {
         ) else {
             return;
         };
+        url_error.set(None);
         let result = read_browser_query()
             .and_then(|current_query| serialize_query(&config, &current_query))
             .and_then(|query| replace_browser_query(&query));

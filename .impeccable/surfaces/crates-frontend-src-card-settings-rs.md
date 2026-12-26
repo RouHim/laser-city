@@ -40,7 +40,9 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
 ## Approved URL behavior
 
 - Versioned readable query parameters; defaults omitted and canonical values
-  emitted in stable order. Coordinates use six decimal places.
+  emitted in stable order. Coordinates are rounded to six decimal places,
+  with trailing zeros omitted. Version-less known keys are read as the current
+  version and canonicalized to v=1; explicit unsupported versions are errors.
 - Only map/export configuration is serialized: place lat/lon/display_name,
   spans, output width, layers, width factor, frame width, city-name toggle and
   effective material ID. Search text, export format, preview mode, 3D controls,
@@ -49,23 +51,25 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   An unchanged startup without configuration does not rewrite the address bar.
 - Valid shared URLs are canonicalized immediately and restored without a second
   geocode request. Partial URLs without a place restore settings but fetch no map.
-- Invalid known values, duplicate known keys and unsupported versions fail
-  atomically with a visible German message. Unknown foreign parameters are
-  ignored when reading and preserved when writing. Invalid URLs remain unchanged
-  until the next valid change.
+- Invalid known values, duplicate known keys and explicit unsupported versions
+  fail atomically with a visible German message. Unknown foreign parameters are
+  ignored when reading and preserved as raw segments when writing. Invalid URLs
+  and their visible error remain unchanged until the next valid change.
 
 ## Verification
 
-- Sixteen native behavior tests at the confirmed url_config seam. Full workspace
-  suite: 284 passed (67 frontend, 45 server, 172 shared), none failed. fmt,
-  native workspace clippy and wasm32 frontend clippy are green with warnings
-  denied. Trunk 0.22.3 and server builds succeed.
+- Eighteen native behavior tests at the confirmed url_config seam. Full workspace
+  suite on the review-fix stand: 287 passed (70 frontend, 45 server, 172 shared),
+  none failed. fmt, native workspace clippy and wasm32 frontend clippy are green
+  with warnings denied. Trunk 0.22.3 and server builds succeed.
 - Browser acceptance at the real location/history seam passed: unchanged clean
   startup, first-change update, invalid intermediate edit with stable last valid
   URL, partial restore without a map request, full restore with current OSM data
   and no second geocode, invalid and unsupported URLs with atomic German alerts,
-  foreign-parameter preservation, five edits without history growth, Back/
-  Forward between documents, and excluded search/2D/3D state.
+  URL errors persisting through invalid edits until a valid change, version-less
+  canonicalization, raw foreign-segment preservation, five edits without history
+  growth, Back/Forward between documents, and excluded search/2D/3D state.
+  Detailed evidence is recorded in the session's url-browser-results.md.
 - craft-floor.md self-review covered clean, restored and invalid states at
   desktop and mobile widths. Restored content renders the real map and export
   controls; the mobile error wraps without horizontal overflow. No tokens or
