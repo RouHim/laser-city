@@ -22,20 +22,28 @@ Audience/Scene: User an seinem Desktop, Abend-Werkstatt, lange Sessions
 - **OWN-WORLD:** Apple-Systempalette (Label/Secondary-Grau, Systemblau #007aff / #0a84ff,
   systemFills rgba(120,120,128,…)), transluzente Karten mit blur(30px) saturate(180%) über
   einem farbigen Ambient-Mesh, gruppierte Listen mit runden Hover-Zeilen, Pill-Segmented-Control,
-  Large-Title-Hierarchie. Inter als selbst gehosteter SF-Pro-Ersatz (OFL). Die 3D-Fläche nutzt
-  eine ruhige neutrale Bühne, schematische Materialfarben, weiches Licht und dieselben
-  Segmented-Control-, Checkbox- und Slider-Patterns wie der Rest der App.
+  klare Überschriften-Hierarchie in den Karten. Inter als selbst gehosteter SF-Pro-Ersatz (OFL).
+  Die 3D-Fläche nutzt eine ruhige neutrale Bühne, schematische Materialfarben, weiches Licht
+  und dieselben Segmented-Control-, Checkbox- und Slider-Patterns wie der Rest der App.
 - **STORY:** Ort suchen → Ausschnitt/Breite/Layer und physische Steg-/Rahmenbreite
   einstellen → optional Stadtname und Material wählen → in der Live-Vorschau zwischen 2D und 3D
   wechseln → im 3D-Modus Oberseite/Rückseite schalten, das Teil drehen und bei Bedarf
   auseinanderziehen → Warnungen prüfen → .xcs/.xs/.svg als Oberseiten-/Rückseitenpaar exportieren.
   Alles in einem Fenster; 2D und Export bleiben unverändert.
-- **FIRST VIEWPORT:** Header nur mit Large Title; zweispaltig: links 380px-Kontrollspalte
-  (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky Vorschau-Karte.
-  Über der Preview-Fläche sitzt ein kompakter „2D | 3D“-Umschalter; 2D bleibt Standard und zeigt
+- **FIRST VIEWPORT:** Volle Bildschirmbreite ohne Max-Width (vorher: 1120px zentriert) —
+  die Preview ist das Produkt und soll so groß wie möglich sein. Zweispaltig: links 380px-
+  Kontrollspalte (Suchen, Einstellungen, Export als gruppierte Material-Karten), rechts sticky
+  Vorschau-Karte, die die komplette Restbreite einnimmt. Auf Desktop (ab 901px) sind 2D-SVG und
+  3D-Bühne über max-height auf die Viewport-Höhe begrenzt, damit die Vorschau vollständig
+  sichtbar ist; mobil (<901px) bleibt alles unverändert einspaltig ohne Höhenkappe. Über der
+  Preview-Fläche sitzt ein kompakter „2D | 3D“-Umschalter; 2D bleibt Standard und zeigt
   weiterhin die Papier-Fläche. 3D füllt denselben Rahmen mit dem zentrierten Zweiblatt-Modell;
-  darunter liegen zwei kleine Layer-Schalter, der Explosionsregler, ein Reset-Knopf und der Hinweis
-  „Schematische Materialvorschau“. Die Wortmarke bleibt **Laser City**, Inter 600, -0.015em.
+  darunter liegen zwei kleine Layer-Schalter, der Explosionsregler, ein Reset-Knopf und der
+  Hinweis „Schematische Materialvorschau“. Die Wortmarke „Laser City“ wurde auf ausdrücklichen
+  Nutzerwunsch entfernt (vorher: Header mit Large Title); nicht wieder einführen. Die
+  Section-Nummern („1 ·“ bis „8 ·“) vor den Karten-Titeln wurden ebenfalls auf Nutzerwunsch
+  entfernt (craft-floor verbietet Section-Nummern ohne Informationsgehalt); nicht wieder
+  einführen.
 - **FORM:** Gepinnte Richtung und lokal erweiterte Preview, kein Roll. User-Worte: "für den style
   folge einfach: https://developer.apple.com/design/human-interface-guidelines/materials und
   https://developer.apple.com/design/"; 3D-Umfang in Grilling-Runden bestätigt: "passt alles".
