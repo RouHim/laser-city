@@ -70,8 +70,10 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   canonicalization, raw foreign-segment preservation, five edits without history
   growth, Back/Forward between documents, and excluded search/2D/3D state.
   Detailed evidence is recorded in the session's url-browser-results.md.
-- craft-floor.md self-review covered clean, restored and invalid states at
-  desktop and mobile widths. Restored content renders the real map and export
+- craft-floor.md self-review covered clean, restored, loading and invalid states.
+  Loading was captured on desktop against a deterministic ten-second local
+  upstream; clean, restored and invalid desktop renders plus the invalid mobile
+  render were also checked. Restored content renders the real map and export
   controls; the mobile error wraps without horizontal overflow. No tokens or
   visual components changed, so DESIGN.md needs no update.
 - `impeccable shot` produced early blank frames and exposes no wait option.

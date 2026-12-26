@@ -137,8 +137,8 @@ fn parse_range(
         .parse()
         .map_err(|_| format!("„{trimmed}“ ist kein gültiger Wert für „{label}“."))?;
     if !value.is_finite() || value < minimum || value > maximum {
-        let minimum = minimum.to_string().replace('.', ",");
-        let maximum = maximum.to_string().replace('.', ",");
+        let minimum = format_de_number(minimum);
+        let maximum = format_de_number(maximum);
         return Err(format!(
             "{label} {trimmed}{unit} ist ungültig: bitte einen Wert zwischen {minimum} und {maximum}{unit} eingeben."
         ));
