@@ -224,9 +224,11 @@ impl PreviewRenderer {
         RenderTarget::screen(&self.context, self.viewport_width, self.viewport_height)
             .clear(ClearState::color_and_depth(0.88, 0.88, 0.9, 1.0, 1.0))
             .render(&self.camera, objects, &lights);
-        self.context
-            .error_check()
-            .map_err(|error| format!("Die 3D-Ansicht konnte nicht gezeichnet werden: {error:?}"))
+        self.context.error_check().map_err(|error| {
+            leptos::logging::error!("3D render failed: {error:?}");
+            "Die 3D-Ansicht konnte nicht gezeichnet werden. Bitte 2D verwenden oder die Ansicht neu laden."
+                .to_string()
+        })
     }
 
     pub fn rotate(&mut self, delta_x: f32, delta_y: f32) -> Result<(), String> {
@@ -295,13 +297,21 @@ impl PreviewRenderer {
 fn create_context(canvas: &HtmlCanvasElement) -> Result<(three_d::Context, bool), String> {
     let webgl2 = canvas
         .get_context("webgl2")
-        .map_err(|error| format!("WebGL2 konnte nicht gestartet werden: {error:?}"))?
+        .map_err(|error| {
+            leptos::logging::error!("WebGL2 context request failed: {error:?}");
+            "WebGL2 konnte nicht gestartet werden. Bitte 2D verwenden oder WebGL2 aktivieren."
+                .to_string()
+        })?
         .ok_or_else(|| {
             "WebGL2 ist in diesem Browser nicht verfügbar. Bitte 2D verwenden oder WebGL2 aktivieren."
                 .to_string()
         })?
         .dyn_into::<web_sys::WebGl2RenderingContext>()
-        .map_err(|error| format!("WebGL2-Kontext ist ungültig: {error:?}"))?;
+        .map_err(|error| {
+            leptos::logging::error!("WebGL2 context cast failed: {error:?}");
+            "WebGL2-Kontext ist ungültig. Bitte 2D verwenden oder die Ansicht neu laden."
+                .to_string()
+        })?;
     let shadows_supported = [
         "EXT_color_buffer_float",
         "OES_texture_float_linear",
@@ -310,8 +320,11 @@ fn create_context(canvas: &HtmlCanvasElement) -> Result<(three_d::Context, bool)
     .iter()
     .all(|extension| webgl2.get_extension(extension).ok().flatten().is_some());
     let gl = three_d::context::Context::from_webgl2_context(webgl2);
-    let context = three_d::Context::from_gl_context(Arc::new(gl))
-        .map_err(|error| format!("Der 3D-Kontext konnte nicht erstellt werden: {error:?}"))?;
+    let context = three_d::Context::from_gl_context(Arc::new(gl)).map_err(|error| {
+        leptos::logging::error!("3D context creation failed: {error:?}");
+        "Der 3D-Kontext konnte nicht erstellt werden. Bitte 2D verwenden oder die Ansicht neu laden."
+            .to_string()
+    })?;
     Ok((context, shadows_supported))
 }
 

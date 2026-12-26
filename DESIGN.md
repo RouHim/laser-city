@@ -65,10 +65,13 @@ laser result. Overlay ink on paper is a fixed dark gray in both modes
 - Preview: sticky card; paper surface with inset hairline + soft inner shadow.
   The existing segmented control switches between 2D and 3D. The 3D stage uses
   a 4:3 aspect ratio with a 260px minimum height; its controls wrap on narrow
-  cards and stack below 600px.
-  Hints and warnings use `--preview-ink` so they keep contrast on the light
-  preview surface in both color schemes. The canvas and range input reuse the
-  standard 3.5px focus ring; camera reset remains a native button.
+  cards and stack below 600px. Below 400px, the stage becomes square and the
+  exploded-view label occupies its own row above the range and percentage.
+  Hints and warnings use `#69696e`
+  (5.46:1 on white, 4.84:1 on dark-mode paper), while the percentage uses
+  `--text` (5.19:1 on dark controls). The canvas and range input reuse the
+  standard 3.5px focus ring; camera reset remains a native button. The
+  mouse-only canvas preserves native touch scrolling and pinch zoom.
 - Layer dots: 12px circles with `--dot-ring` inset ring (light/dark adapted so
   near-black road color stays visible on dark material).
 

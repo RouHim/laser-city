@@ -150,10 +150,16 @@ pub fn build_cutout_preview(input: &ExportInput) -> Result<PreviewData, String> 
         .as_ref()
         .map(|material| material.thickness_mm)
         .or_else(|| find_material(1).map(|material| material.thickness_mm))
-        .ok_or_else(|| "Das Standardmaterial wurde nicht gefunden.".to_string())?;
+        .ok_or_else(|| {
+            "Das Standardmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
+                .to_string()
+        })?;
     let backing_thickness_mm = find_material(1424)
         .map(|material| material.thickness_mm)
-        .ok_or_else(|| "Das Rückseitenmaterial wurde nicht gefunden.".to_string())?;
+        .ok_or_else(|| {
+            "Das Rückseitenmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
+                .to_string()
+        })?;
     let warnings = warning_messages(&geometry);
     Ok(PreviewData {
         svg,

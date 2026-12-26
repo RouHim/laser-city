@@ -492,7 +492,6 @@ input:focus-visible {
   width: 100%;
   height: 100%;
   cursor: grab;
-  touch-action: none;
   outline: none;
 }
 
@@ -564,7 +563,7 @@ input:focus-visible {
 .preview-3d-explode output {
   min-width: 42px;
   text-align: right;
-  color: var(--text-secondary);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -576,7 +575,7 @@ input:focus-visible {
 .preview-3d .hint,
 .preview-3d .warning {
   margin: 8px 12px 10px;
-  color: var(--preview-ink);
+  color: #69696e;
 }
 
 input[type="range"]:focus-visible {
@@ -599,6 +598,27 @@ input[type="range"]:focus-visible {
 
   .preview-3d-controls button {
     align-self: flex-start;
+  }
+}
+
+@media (max-width: 400px) {
+  .preview-3d-stage {
+    aspect-ratio: 1;
+    min-height: 0;
+  }
+
+  .preview-3d-explode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .preview-3d-explode > span {
+    grid-column: 1 / -1;
+  }
+
+  .preview-3d-explode input[type="range"] {
+    width: 100%;
+    min-width: 0;
   }
 }
 

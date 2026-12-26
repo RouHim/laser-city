@@ -8,6 +8,8 @@ use crate::mm_canvas::MmPoint;
 const MAX_MESH_VERTICES: usize = 1_000_000;
 const MAX_MESH_INDICES: usize = 3_000_000;
 const AREA_EPSILON: f64 = 1e-9;
+const MAX_TRIANGULATION_DEVIATION: f64 = 1e-9;
+const MAX_MESH_AREA_DEVIATION: f64 = 1e-4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewSheet {
@@ -169,6 +171,37 @@ fn push_triangle(
     Ok(())
 }
 
+fn validate_cap_area(
+    mesh: &PreviewMesh,
+    indices: &[u32],
+    expected_area: f64,
+    sheet: PreviewSheet,
+) -> Result<(), PreviewMeshError> {
+    if !expected_area.is_finite() || expected_area <= AREA_EPSILON {
+        return Err(PreviewMeshError::InvalidGeometry(format!(
+            "{sheet:?} polygon has no measurable material area"
+        )));
+    }
+    let actual_area = indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|triangle| {
+            triangle
+                .iter()
+                .all(|&index| mesh.normals[index as usize] == [0.0, 1.0, 0.0])
+        })
+        .map(|triangle| {
+            cross_dot(mesh, triangle[0], triangle[1], triangle[2], [0.0, 1.0, 0.0]).abs() / 2.0
+        })
+        .sum::<f64>();
+    let deviation = (actual_area - expected_area).abs() / expected_area;
+    if !deviation.is_finite() || deviation > MAX_MESH_AREA_DEVIATION {
+        return Err(PreviewMeshError::TriangulationFailed(sheet));
+    }
+    Ok(())
+}
+
 fn extrude_rings(
     mesh: &mut PreviewMesh,
     outer: &[MmPoint],
@@ -181,6 +214,7 @@ fn extrude_rings(
         .map(|hole| normalized_ring(hole, extrusion.sheet, false))
         .collect::<Result<Vec<_>, _>>()?;
     let rings = std::iter::once(outer).chain(holes).collect::<Vec<_>>();
+    let expected_area = rings.iter().map(|ring| signed_area(ring)).sum::<f64>();
     let mut points = Vec::new();
     let mut hole_indices = Vec::new();
     for (index, ring) in rings.iter().enumerate() {
@@ -198,7 +232,8 @@ fn extrude_rings(
     let mut triangles = Vec::new();
     let mut earcut = Earcut::<f64>::new();
     earcut.earcut_slice(&points, &hole_indices, &mut triangles);
-    if triangles.is_empty() || earcut.last_deviation() > 0.01 {
+    let deviation = earcut.last_deviation();
+    if triangles.is_empty() || !deviation.is_finite() || deviation > MAX_TRIANGULATION_DEVIATION {
         return Err(PreviewMeshError::TriangulationFailed(extrusion.sheet));
     }
 
@@ -226,6 +261,7 @@ fn extrude_rings(
             [0.0, 1.0, 0.0],
         )?);
     }
+    let cap_indices_start = mesh.indices.len();
     for triangle in triangles.as_chunks::<3>().0 {
         if triangle.iter().any(|&index| index >= points.len()) {
             return Err(PreviewMeshError::TriangulationFailed(extrusion.sheet));
@@ -245,6 +281,12 @@ fn extrude_rings(
             [0.0, 1.0, 0.0],
         )?;
     }
+    validate_cap_area(
+        mesh,
+        &mesh.indices[cap_indices_start..],
+        expected_area,
+        extrusion.sheet,
+    )?;
 
     for ring in &rings {
         let area = signed_area(ring);
@@ -507,6 +549,47 @@ mod tests {
         let open_meshes = build_preview_meshes(&open, 3.0, 3.5).expect("open ring");
 
         assert_eq!(closed_meshes, open_meshes);
+    }
+
+    #[test]
+    fn given_meaningful_triangulation_deviation_when_building_mesh_then_it_is_rejected() {
+        let geometry = geometry(vec![CutoutPolygon {
+            outer: ring(&[
+                (-8.07, 1.59),
+                (3.97, -6.82),
+                (6.36, -6.07),
+                (5.03, -6.5),
+                (-4.14, 7.06),
+                (-8.07, 1.59),
+            ]),
+            holes: Vec::new(),
+        }]);
+
+        let error = build_preview_meshes(&geometry, 3.0, 3.5)
+            .expect_err("meaningful triangulation deviation must not be rendered");
+
+        assert!(matches!(
+            error,
+            PreviewMeshError::TriangulationFailed(PreviewSheet::Top)
+        ));
+    }
+
+    #[test]
+    fn given_cap_areas_when_validating_mesh_then_only_meaningful_mismatch_is_rejected() {
+        let mesh = PreviewMesh {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            normals: vec![[0.0, 1.0, 0.0]; 3],
+            indices: vec![0, 1, 2],
+        };
+
+        assert!(
+            validate_cap_area(&mesh, &mesh.indices, 0.5, PreviewSheet::Top).is_ok(),
+            "the generated triangle has an area of 0.5"
+        );
+        assert!(matches!(
+            validate_cap_area(&mesh, &mesh.indices, 2.0, PreviewSheet::Top),
+            Err(PreviewMeshError::TriangulationFailed(PreviewSheet::Top))
+        ));
     }
 
     #[test]
