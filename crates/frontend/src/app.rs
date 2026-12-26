@@ -17,10 +17,13 @@ use crate::cutout_model::build_cutout_preview;
 use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
-    MapState, PreviewMode, PreviewState, SearchState, build_bbox_around,
-    collect_cutout_export_input, default_enabled_layers, parse_frame_width_mm, parse_span_m,
-    parse_width_factor, parse_width_mm,
+    MapState, PreviewMode, PreviewPlan, PreviewState, SearchState, build_bbox_around,
+    collect_cutout_export_input, default_enabled_layers, parse_span_m, plan_preview,
 };
+
+/// Debounce for the expensive preview geometry build: typing coalesces
+/// into one rebuild per pause instead of one per keystroke.
+const PREVIEW_DEBOUNCE_MS: i32 = 250;
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -142,51 +145,69 @@ pub fn App() -> impl IntoView {
         });
     });
 
-    // Derive the live physical preview from the same input used for export.
-    let preview = Memo::new(move |_| {
+    // Live physical preview from the same input used for export. Cheap
+    // states (empty, loading, validation errors) update immediately; the
+    // expensive geometry build is debounced so typing does not queue one
+    // full rebuild per keystroke. The request gate makes the latest input
+    // win; the previous preview stays visible while a build is pending.
+    let preview = RwSignal::new(PreviewState::Empty);
+    let preview_gate = Rc::new(RequestGate::default());
+    Effect::new(move |_| {
+        let request_id = preview_gate.next();
         let current_place = place.get();
-        let Some(current_place) = current_place else {
-            return PreviewState::Empty;
-        };
-        if let Err(message) = parse_width_mm(&width_input.get()) {
-            return PreviewState::Error(message);
-        }
-        if let Err(message) = parse_span_m(&span_width_input.get()) {
-            return PreviewState::Error(message);
-        }
-        if let Err(message) = parse_span_m(&span_height_input.get()) {
-            return PreviewState::Error(message);
-        }
-        if let Err(message) = parse_width_factor(&width_factor_input.get()) {
-            return PreviewState::Error(message);
-        }
-        if let Err(message) = parse_frame_width_mm(&frame_width_input.get()) {
-            return PreviewState::Error(message);
-        }
+        let width_raw = width_input.get();
+        let span_width_raw = span_width_input.get();
+        let span_height_raw = span_height_input.get();
+        let width_factor_raw = width_factor_input.get();
+        let frame_width_raw = frame_width_input.get();
         let current_enabled = enabled.get();
-        if current_enabled.is_empty() {
-            return PreviewState::Error("Bitte mindestens einen Layer aktivieren.".to_string());
-        }
-        match map_state.get() {
-            MapState::Idle | MapState::Loading => PreviewState::Loading,
-            MapState::Error(message) => PreviewState::Error(message),
-            MapState::Ready(response) => {
-                let input = collect_cutout_export_input(
-                    Some(&current_place),
-                    &width_input.get(),
-                    &span_width_input.get(),
-                    &span_height_input.get(),
-                    &MapState::Ready(response),
-                    &current_enabled,
-                    &width_factor_input.get(),
-                    &frame_width_input.get(),
-                    city_name_enabled.get(),
-                    material_id.get(),
-                );
-                match input.and_then(|input| build_cutout_preview(&input)) {
-                    Ok(data) => PreviewState::Ready(data),
-                    Err(message) => PreviewState::Error(message),
-                }
+        let city_name = city_name_enabled.get();
+        let material = material_id.get();
+        let plan = map_state.with(|state| {
+            plan_preview(
+                current_place.as_ref(),
+                &width_raw,
+                &span_width_raw,
+                &span_height_raw,
+                state,
+                &current_enabled,
+                &width_factor_raw,
+                &frame_width_raw,
+            )
+        });
+        match plan {
+            PreviewPlan::Immediate(state) => preview.set(state),
+            PreviewPlan::Build => {
+                let gate = preview_gate.clone();
+                spawn_local(async move {
+                    if let Err(error) = sleep(PREVIEW_DEBOUNCE_MS).await {
+                        leptos::logging::error!("preview debounce failed: {error:?}");
+                        return;
+                    }
+                    if !gate.is_current(request_id) {
+                        return;
+                    }
+                    let input = collect_cutout_export_input(
+                        current_place.as_ref(),
+                        &width_raw,
+                        &span_width_raw,
+                        &span_height_raw,
+                        &map_state.get(),
+                        &current_enabled,
+                        &width_factor_raw,
+                        &frame_width_raw,
+                        city_name,
+                        material,
+                    );
+                    let next = match input.and_then(|input| build_cutout_preview(&input)) {
+                        Ok(data) => PreviewState::Ready(data),
+                        Err(message) => PreviewState::Error(message),
+                    };
+                    // No await between the gate check and this set: the
+                    // build is synchronous, so no newer input can
+                    // interleave and stale the gate here.
+                    preview.set(next);
+                });
             }
         }
     });
@@ -224,10 +245,10 @@ pub fn App() -> impl IntoView {
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
                         material_id=material_id
-                        preview=preview
+                        preview=preview.read_only()
                     />
                 </div>
-                <PreviewCard preview=preview svg=svg mode=preview_mode />
+                <PreviewCard preview=preview.read_only() svg=svg mode=preview_mode />
             </main>
             <footer class="app-footer">
                 {"Kartendaten © OpenStreetMap contributors (ODbL)"}

@@ -70,7 +70,7 @@ pub fn ExportCard(
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
     material_id: RwSignal<Option<u32>>,
-    preview: Memo<PreviewState>,
+    preview: ReadSignal<PreviewState>,
 ) -> impl IntoView {
     let export_status = RwSignal::new(None::<ExportStatus>);
     let material_error = RwSignal::new(None::<String>);
