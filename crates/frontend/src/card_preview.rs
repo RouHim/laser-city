@@ -1,18 +1,67 @@
-//! Card "7 · Preview": renders the generated cutout SVG live (WYSIWYG to export).
+//! Card "7 · Preview": renders the generated cutout SVG or its physical 3D mesh.
 
 use leptos::prelude::*;
 
-use crate::model::PreviewState;
+use crate::model::{PreviewMode, PreviewState};
+#[cfg(target_arch = "wasm32")]
+use crate::preview_3d::Preview3D;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
+    view! {
+        <div class="preview-overlay">
+            <p>{move || {
+                let _ = preview.get();
+                "Die 3D-Vorschau ist nur im Browser verfügbar."
+            }}</p>
+        </div>
+    }
+}
 
 #[component]
-pub fn PreviewCard(preview: Memo<PreviewState>, svg: Memo<String>) -> impl IntoView {
+pub fn PreviewCard(
+    preview: Memo<PreviewState>,
+    svg: Memo<String>,
+    mode: RwSignal<PreviewMode>,
+) -> impl IntoView {
     view! {
         <section class="card preview-card">
             <h2>{"7 · Vorschau"}</h2>
+            <div class="segmented preview-mode-switch" role="group" aria-label="Vorschaumodus">
+                <button
+                    type="button"
+                    class="segment"
+                    class:active=move || mode.get() == PreviewMode::TwoD
+                    aria-pressed=move || (mode.get() == PreviewMode::TwoD).to_string()
+                    on:click=move |_| mode.set(PreviewMode::TwoD)
+                >
+                    {"2D"}
+                </button>
+                <button
+                    type="button"
+                    class="segment"
+                    class:active=move || mode.get() == PreviewMode::ThreeD
+                    aria-pressed=move || (mode.get() == PreviewMode::ThreeD).to_string()
+                    on:click=move |_| mode.set(PreviewMode::ThreeD)
+                >
+                    {"3D"}
+                </button>
+            </div>
             <div class="preview-frame">
-                // The SVG is embedded as HTML and scaled to the container
-                // width via CSS (width: 100%, height: auto).
-                <div class="preview-canvas" inner_html=move || svg.get()></div>
+                {move || match mode.get() {
+                    PreviewMode::TwoD => {
+                        view! {
+                            // The SVG is embedded as HTML and scaled to the container
+                            // width via CSS (width: 100%, height: auto).
+                            <div class="preview-canvas" inner_html=move || svg.get()></div>
+                        }
+                            .into_any()
+                    }
+                    PreviewMode::ThreeD => {
+                        view! { <Preview3D preview=preview /> }.into_any()
+                    }
+                }}
                 {move || match preview.get() {
                     PreviewState::Empty => {
                         view! {

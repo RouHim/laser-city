@@ -17,8 +17,9 @@ use crate::cutout_model::build_cutout_preview;
 use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
-    MapState, PreviewState, SearchState, build_bbox_around, collect_cutout_export_input,
-    default_enabled_layers, parse_frame_width_mm, parse_span_m, parse_width_factor, parse_width_mm,
+    MapState, PreviewMode, PreviewState, SearchState, build_bbox_around,
+    collect_cutout_export_input, default_enabled_layers, parse_frame_width_mm, parse_span_m,
+    parse_width_factor, parse_width_mm,
 };
 
 #[component]
@@ -36,6 +37,7 @@ pub fn App() -> impl IntoView {
     let city_name_enabled = RwSignal::new(true);
     let material_id = RwSignal::new(Some(1));
     let map_state = RwSignal::new(MapState::Idle);
+    let preview_mode = RwSignal::new(PreviewMode::TwoD);
     let request_gate = Rc::new(RequestGate::default());
     let active_request = Rc::new(RefCell::new(None::<AbortController>));
 
@@ -225,7 +227,7 @@ pub fn App() -> impl IntoView {
                         preview=preview
                     />
                 </div>
-                <PreviewCard preview=preview svg=svg />
+                <PreviewCard preview=preview svg=svg mode=preview_mode />
             </main>
             <footer class="app-footer">
                 {"Kartendaten © OpenStreetMap contributors (ODbL)"}

@@ -33,6 +33,7 @@ system (`prefers-color-scheme`). Source of truth for tokens: `crates/frontend/st
 | `--separator` | `rgba(60,60,67,.12)` | `rgba(84,84,88,.65)` |
 | `--danger` / `--success` | `#d70015` / `#248a3d` | `#ff453a` / `#30d158` |
 | `--preview-surface` (paper) | `#ffffff` | `#f5f1e8` |
+| `--preview-ink` | `#6e6e73` | `#6e6e73` |
 | `--mesh-base` | `#f5f5f7` | `#000000` |
 
 The preview stays light "paper" in both modes on purpose: WYSIWYG with the
@@ -62,6 +63,12 @@ laser result. Overlay ink on paper is a fixed dark gray in both modes
 - Check rows / result rows: radius 8px, hover `--fill`, selected result
   accent tint + accent text (macOS System Settings manner, no hard dividers).
 - Preview: sticky card; paper surface with inset hairline + soft inner shadow.
+  The existing segmented control switches between 2D and 3D. The 3D stage uses
+  a 4:3 aspect ratio with a 260px minimum height; its controls wrap on narrow
+  cards and stack below 600px.
+  Hints and warnings use `--preview-ink` so they keep contrast on the light
+  preview surface in both color schemes. The canvas and range input reuse the
+  standard 3.5px focus ring; camera reset remains a native button.
 - Layer dots: 12px circles with `--dot-ring` inset ring (light/dark adapted so
   near-black road color stays visible on dark material).
 
@@ -71,6 +78,18 @@ The generated cut paths use `#ff0000` with a 0.1 mm stroke and `VectorCut`;
 the optional city name uses `#000000` and vector engraving. The top and
 backing are independent documents, so the backing contains only the cut
 layer. In XCS/XS one Studio layer is emitted per stroke color.
+
+## 3D preview
+
+The 3D mode is a direct-manipulation inspection view, not a second export
+path. Shared Rust code triangulates and extrudes the same `CutoutGeometry` used
+by 2D and export; `three-d` renders it through WebGL2. Top and backing retain
+their selected physical thicknesses and real cut-through holes. The two
+schematic material colors are `#3a3a3e` (top) and `#b8976b` (backing), with
+lighting and shadows when the required browser extensions are available. An
+unsupported shadow setup produces an explicit fallback warning while geometry
+remains visible. There are no textures, feature-specific heights, engraving,
+or laser-power simulation, and no new design tokens.
 
 ## Motion grammar
 
@@ -106,4 +125,6 @@ state and never committed.
 For the cutout extension, `impeccable shot` captured the initial desktop and
 mobile surfaces; CDP captures recorded the loaded map, responsive layouts and
 Studio imports after the WASM mount. `impeccable detect --json --changed`
-returned no findings after the UI edits.
+returned no findings during the UI work. The final contrast and reactive-state
+changes were verified with fresh light/dark/mobile CDP captures and console
+monitoring; the detector was not run a second time.
