@@ -1434,20 +1434,39 @@ mod tests {
     #[test]
     fn given_minimum_width_factor_when_building_cutout_then_bridge_matches_physical_floor() {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.island_paths = vec![rectangle(9.0, 10.0, 13.0, 15.0).outer];
+        input.island_paths = vec![vec![point(9.0, 10.0), point(13.0, 13.0), point(12.0, 16.0)]];
         input.width_factor = 0.25;
 
-        let minimum = build_cutout(&input).expect("minimum factor bridge");
+        let geometry = build_cutout(&input).expect("minimum factor bridge");
 
-        // Without linear paths this factor changes only the bridge width:
-        // 1.2 mm * (0.5 / 1.2) is exactly the physical 0.5 mm floor.
-        input.width_factor = 0.5 / BRIDGE_BASE_WIDTH_MM;
-        let at_floor = build_cutout(&input).expect("physical floor bridge");
+        assert_eq!(geometry.bridge_count, 1);
+        assert_eq!(geometry.omitted_components, 0);
 
-        assert_eq!(minimum.bridge_count, 1);
-        assert_eq!(
-            minimum, at_floor,
-            "factor 0.25 must produce the same bridge as the 0.5 mm floor"
+        // The triangle's closest corner forces a horizontal bridge from x=6
+        // to x=9. At x=7.5 only that bridge crosses the frame opening.
+        let x = 7.5;
+        let mut inner_crossings: Vec<f64> = geometry
+            .retained_polygons
+            .iter()
+            .flat_map(|polygon| std::iter::once(&polygon.outer).chain(polygon.holes.iter()))
+            .flat_map(|ring| ring.windows(2))
+            .filter_map(|pair| {
+                let start = pair[0];
+                let end = pair[1];
+                ((start.x <= x && end.x > x) || (end.x <= x && start.x > x))
+                    .then(|| start.y + (x - start.x) * (end.y - start.y) / (end.x - start.x))
+            })
+            .filter(|y| *y > 6.0 && *y < 24.0)
+            .collect();
+        inner_crossings.sort_by(f64::total_cmp);
+
+        assert_eq!(inner_crossings.len(), 2, "{inner_crossings:?}");
+        let bridge_width = inner_crossings[1] - inner_crossings[0];
+        // Keep the literal: it pins the physical requirement independently
+        // of the constant used by the implementation.
+        assert!(
+            (bridge_width - 0.5).abs() < 0.001,
+            "bridge width: {bridge_width}, crossings: {inner_crossings:?}"
         );
     }
 
