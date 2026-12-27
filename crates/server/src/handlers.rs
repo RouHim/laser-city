@@ -19,8 +19,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Maximum edge length of a map excerpt in projected meters (5 km).
+/// Maximum edge length of a map excerpt in ground meters (5 km).
 const MAX_EXTENT_M: f64 = 5000.0;
+
+/// Tolerance for the size limit: building a bbox from ground meters and
+/// measuring it back through degrees introduces float noise (~1e-9 m), so
+/// an exact 5 km excerpt must not tip over the limit.
+const SIZE_LIMIT_EPSILON_M: f64 = 1e-6;
 
 /// Shared application state (upstream as a trait → mockable in tests).
 pub struct AppState {
@@ -120,14 +125,16 @@ pub async fn map_handler(
         );
     }
 
-    let extent = bbox.to_extent();
-    if extent.width_m() > MAX_EXTENT_M || extent.height_m() > MAX_EXTENT_M {
+    let (width_m, height_m) = bbox.ground_size_m();
+    if width_m > MAX_EXTENT_M + SIZE_LIMIT_EPSILON_M
+        || height_m > MAX_EXTENT_M + SIZE_LIMIT_EPSILON_M
+    {
         return error_response(
             StatusCode::BAD_REQUEST,
             &format!(
                 "Der Kartenausschnitt ist zu groß ({:.1} km × {:.1} km): maximal sind 5 km × 5 km erlaubt. Bitte einen kleineren Ausschnitt wählen.",
-                extent.width_m() / 1000.0,
-                extent.height_m() / 1000.0
+                width_m / 1000.0,
+                height_m / 1000.0
             ),
         );
     }
