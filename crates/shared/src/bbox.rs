@@ -6,6 +6,10 @@ use crate::extent::MapExtent;
 use crate::mercator::{WEB_MERCATOR_MAX_LATITUDE, project_web_mercator};
 use serde::{Deserialize, Serialize};
 
+/// Average meters per degree of latitude; longitude degrees shrink by
+/// cos(latitude) (see [`LatLonBbox::around_center_rect`]).
+const METERS_PER_DEGREE_LAT: f64 = 111_320.0;
+
 /// A geographic bounding box in degrees.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct LatLonBbox {
@@ -59,7 +63,6 @@ impl LatLonBbox {
         if !span_height_m.is_finite() || span_height_m <= 0.0 {
             return Err(GeoError::InvalidSpanM(span_height_m));
         }
-        const METERS_PER_DEGREE_LAT: f64 = 111_320.0;
         let half_lat = (span_height_m / 2.0) / METERS_PER_DEGREE_LAT;
         let cos_lat = lat.to_radians().cos().abs().max(0.01);
         let half_lon = (span_width_m / 2.0) / (METERS_PER_DEGREE_LAT * cos_lat);
@@ -69,6 +72,20 @@ impl LatLonBbox {
             lat + half_lat,
             lon + half_lon,
         )
+    }
+
+    /// Ground-truth edge lengths of the box in meters as
+    /// `(width_m, height_m)` (east-west × north-south). The longitude span
+    /// is corrected by cos(center latitude), making this the exact inverse
+    /// of [`LatLonBbox::around_center_rect`]. Unlike
+    /// [`LatLonBbox::to_extent`] these are true ground meters, not
+    /// projected Web Mercator meters (which are stretched by 1/cos(lat)).
+    pub fn ground_size_m(&self) -> (f64, f64) {
+        let mid_lat = (self.south + self.north) / 2.0;
+        let cos_lat = mid_lat.to_radians().cos().abs().max(0.01);
+        let width_m = (self.east - self.west) * METERS_PER_DEGREE_LAT * cos_lat;
+        let height_m = (self.north - self.south) * METERS_PER_DEGREE_LAT;
+        (width_m, height_m)
     }
 
     /// Formats the box as an Overpass QL bbox literal, e.g.
@@ -198,5 +215,32 @@ mod tests {
             LatLonBbox::around_center_rect(52.52, 13.405, 2000.0, -1.0),
             Err(GeoError::InvalidSpanM(-1.0))
         );
+    }
+
+    #[test]
+    fn given_center_and_rect_span_when_measuring_ground_size_then_round_trips() {
+        let bbox =
+            LatLonBbox::around_center_rect(52.52, 13.405, 2000.0, 1000.0).expect("valid spans");
+
+        let (width_m, height_m) = bbox.ground_size_m();
+
+        assert!((width_m - 2000.0).abs() < 1e-6, "width {width_m} m");
+        assert!((height_m - 1000.0).abs() < 1e-6, "height {height_m} m");
+    }
+
+    #[test]
+    fn given_max_span_at_mid_latitude_when_measuring_ground_size_then_reads_ground_meters() {
+        // 5 km ground at 51° N projects to ~7.9 km Web Mercator; the ground
+        // size must still read 5000 m (limits are agreed in ground meters).
+        let bbox = LatLonBbox::around_center(51.0, 13.0, 5000.0).expect("valid span");
+
+        let (width_m, height_m) = bbox.ground_size_m();
+
+        assert!((width_m - 5000.0).abs() < 1e-6, "width {width_m} m");
+        assert!((height_m - 5000.0).abs() < 1e-6, "height {height_m} m");
+        // Sanity check: the projected extent really is larger — measuring
+        // it instead of the ground size was the original bug.
+        let extent = bbox.to_extent();
+        assert!(extent.width_m() > 7000.0, "projected {}", extent.width_m());
     }
 }
