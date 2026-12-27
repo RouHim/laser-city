@@ -1,3 +1,10 @@
+# [0.8.0](https://github.com/RouHim/laser-city/compare/v0.7.0...v0.8.0) (2026-12-27)
+
+
+### Features
+
+* **geometry:** allow width factor down to 0.25 ([#19](https://github.com/RouHim/laser-city/issues/19)) ([fc569ba](https://github.com/RouHim/laser-city/commit/fc569bae5c72b69ffad969a78203d0dd0b87a553))
+
 # [0.7.0](https://github.com/RouHim/laser-city/compare/v0.6.1...v0.7.0) (2026-12-27)
 
 
