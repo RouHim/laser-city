@@ -43,6 +43,7 @@ pub fn App() -> impl IntoView {
     let width_factor_input = RwSignal::new(format_de_number(defaults.width_factor));
     let frame_width_input = RwSignal::new(format_de_number(defaults.frame_width_mm));
     let city_name_enabled = RwSignal::new(defaults.city_name_enabled);
+    let plaque_font = RwSignal::new(defaults.plaque_font);
     let material_id = RwSignal::new(Some(defaults.material_id));
     let map_state = RwSignal::new(MapState::Idle);
     let preview_mode = RwSignal::new(PreviewMode::TwoD);
@@ -76,6 +77,7 @@ pub fn App() -> impl IntoView {
         width_factor_input.set(format_de_number(config.width_factor));
         frame_width_input.set(format_de_number(config.frame_width_mm));
         city_name_enabled.set(config.city_name_enabled);
+        plaque_font.set(config.plaque_font);
         material_id.set(Some(config.material_id));
         Ok(())
     };
@@ -212,6 +214,7 @@ pub fn App() -> impl IntoView {
         let width_factor_raw = width_factor_input.get();
         let frame_width_raw = frame_width_input.get();
         let current_city_name = city_name_enabled.get();
+        let current_plaque_font = plaque_font.get();
         let current_material = material_id.get();
 
         if first_url_update.replace(false) {
@@ -232,6 +235,7 @@ pub fn App() -> impl IntoView {
             &width_factor_raw,
             &frame_width_raw,
             current_city_name,
+            current_plaque_font,
             current_material,
         ) else {
             return;
@@ -266,6 +270,7 @@ pub fn App() -> impl IntoView {
         let frame_width_raw = frame_width_input.get();
         let current_enabled = enabled.get();
         let city_name = city_name_enabled.get();
+        let current_plaque_font = plaque_font.get();
         let material = material_id.get();
         let plan = map_state.with(|state| {
             plan_preview(
@@ -301,6 +306,7 @@ pub fn App() -> impl IntoView {
                         &width_factor_raw,
                         &frame_width_raw,
                         city_name,
+                        current_plaque_font,
                         material,
                     );
                     let next = match input.and_then(|input| build_cutout_preview(&input)) {
@@ -334,6 +340,7 @@ pub fn App() -> impl IntoView {
                         width_factor_input=width_factor_input
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
+                        plaque_font=plaque_font
                     />
                     <ExportCard
                         place=place
@@ -345,6 +352,7 @@ pub fn App() -> impl IntoView {
                         width_factor_input=width_factor_input
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
+                        plaque_font=plaque_font
                         material_id=material_id
                         preview=preview.read_only()
                     />
