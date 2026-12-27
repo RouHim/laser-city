@@ -149,7 +149,7 @@ pub fn SettingsCard(
                 presets=WIDTH_FACTOR_PRESETS
             />
             <p class="hint">
-                {"Stegbreiten folgen der Straßenklasse; der Faktor von 0,5 bis 2,0 skaliert alle Breiten (Standard 1)."}
+                {"Stegbreiten folgen der Straßenklasse; der Faktor von 0,25 bis 2,0 skaliert alle Breiten (Standard 1), effektive Steg- und Brückenbreiten bleiben jedoch mindestens 0,5 mm."}
             </p>
             <NumberField
                 aria_label="Rahmenbreite in Millimetern"

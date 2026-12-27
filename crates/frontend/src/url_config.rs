@@ -675,4 +675,19 @@ mod tests {
             "v=1"
         );
     }
+
+    #[test]
+    fn given_minimum_width_factor_when_using_url_config_then_roundtrip_preserves_it() {
+        let mut config = default_config();
+        config.width_factor = 0.25;
+
+        let query = serialize_query(&config, "").expect("serializable minimum factor");
+
+        assert_eq!(query, "v=1&width_factor=0.25");
+        let parsed = parse_query(&query)
+            .expect("minimum factor must be accepted")
+            .expect("configuration present");
+        assert_eq!(parsed.width_factor, 0.25);
+        assert!(parse_query("v=1&width_factor=0.24").is_err());
+    }
 }

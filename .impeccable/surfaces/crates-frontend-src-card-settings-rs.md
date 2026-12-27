@@ -25,10 +25,11 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   status copy. URL errors reuse the existing preview overlay with role="alert".
   No new tokens, controls, overlays or motion.
 - **STORY:** The user adjusts excerpt, output width, layers, road-width factor,
-  frame and optional place name. Every valid change canonically replaces the
-  query string without adding a history entry. Opening a shared URL restores
-  the selected place and settings, then fetches current OSM data through the
-  existing automatic map flow. Invalid known values produce an actionable
+  frame and optional place name. The factor accepts 0.25–2.0 while effective
+  web widths retain the physical 0.5 mm minimum. Every valid change canonically
+  replaces the query string without adding a history entry. Opening a shared URL
+  restores the selected place and settings, then fetches current OSM data through
+  the existing automatic map flow. Invalid known values produce an actionable
   German error; unrelated query parameters survive updates.
 - **FIRST VIEWPORT:** No layout change. The existing controls remain in their
   current order; a URL error appears in the existing preview error state.

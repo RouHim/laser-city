@@ -39,7 +39,7 @@ pub const MIN_FRAME_WIDTH_MM: f64 = 2.0;
 pub const MAX_FRAME_WIDTH_MM: f64 = 10.0;
 /// Global scaling factor for all web and bridge widths.
 pub const DEFAULT_WIDTH_FACTOR: f64 = 1.0;
-pub const MIN_WIDTH_FACTOR: f64 = 0.5;
+pub const MIN_WIDTH_FACTOR: f64 = 0.25;
 pub const MAX_WIDTH_FACTOR: f64 = 2.0;
 /// Physical limits for one effective web width after factor scaling.
 pub const MIN_EFFECTIVE_WEB_WIDTH_MM: f64 = 0.5;
@@ -1411,14 +1411,44 @@ mod tests {
     }
 
     #[test]
+    fn given_minimum_width_factor_when_building_cutout_then_physical_web_floor_is_kept() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.width_factor = 0.25;
+        input.linear_paths = vec![LinearPath {
+            points: vec![point(6.0, 15.0), point(34.0, 15.0)],
+            width_mm: 1.0,
+        }];
+
+        let geometry = build_cutout(&input).expect("minimum width factor");
+
+        // The effective width stays at the physical 0.5 mm floor, leaving
+        // two 8.75 mm waste regions inside the 18 mm-high frame opening.
+        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
+            .iter()
+            .map(|ring| {
+                let (_, min_y, _, max_y) = bounds(ring);
+                max_y - min_y
+            })
+            .collect();
+        waste_heights.sort_by(f64::total_cmp);
+        assert_eq!(waste_heights.len(), 2);
+        for height in &waste_heights {
+            assert!(
+                (height - 8.75).abs() < 0.01,
+                "waste heights: {waste_heights:?}"
+            );
+        }
+    }
+
+    #[test]
     fn given_width_factor_below_range_when_building_cutout_then_input_is_rejected() {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.width_factor = 0.4;
+        input.width_factor = 0.2;
 
         assert_eq!(
             build_cutout(&input),
             Err(GeoError::InvalidWidthRangeMm {
-                value: 0.4,
+                value: 0.2,
                 minimum: MIN_WIDTH_FACTOR,
                 maximum: MAX_WIDTH_FACTOR,
             })
