@@ -6,21 +6,14 @@ use laser_city_shared::layer::Layer;
 use leptos::prelude::*;
 
 use crate::model::{
-    MAX_SPAN_M, layer_label, parse_frame_width_mm, parse_span_m, parse_width_factor, parse_width_mm,
+    MAX_SPAN_M, format_de_number, layer_label, parse_frame_width_mm, parse_span_m,
+    parse_width_factor, parse_width_mm,
 };
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
 const WIDTH_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
 const WIDTH_FACTOR_PRESETS: [f64; 3] = [0.5, 1.0, 2.0];
 const FRAME_WIDTH_PRESETS: [f64; 3] = [3.0, 6.0, 10.0];
-
-fn format_preset(value: f64) -> String {
-    if value.fract() == 0.0 {
-        format!("{}", value as i64)
-    } else {
-        value.to_string().replace('.', ",")
-    }
-}
 
 /// Numeric field with unit and preset buttons (segmented control).
 ///
@@ -55,9 +48,9 @@ fn NumberField(
                             class:active=move || {
                                 parse(&input.get()).is_ok_and(|value| value == preset)
                             }
-                            on:click=move |_| input.set(format_preset(preset))
+                            on:click=move |_| input.set(format_de_number(preset))
                         >
-                            {format!("{} {}", format_preset(preset), unit)}
+                            {format!("{} {}", format_de_number(preset), unit)}
                         </button>
                     }
                 })

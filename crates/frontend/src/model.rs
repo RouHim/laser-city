@@ -187,8 +187,8 @@ fn parse_range(
         .parse()
         .map_err(|_| format!("„{trimmed}“ ist kein gültiger Wert für „{label}“."))?;
     if !value.is_finite() || value < minimum || value > maximum {
-        let minimum = minimum.to_string().replace('.', ",");
-        let maximum = maximum.to_string().replace('.', ",");
+        let minimum = format_de_number(minimum);
+        let maximum = format_de_number(maximum);
         return Err(format!(
             "{label} {trimmed}{unit} ist ungültig: bitte einen Wert zwischen {minimum} und {maximum}{unit} eingeben."
         ));
@@ -287,17 +287,17 @@ pub fn material_option_label(material: &XcsMaterial) -> String {
     format!(
         "{} · {} mm",
         material.name_de,
-        format_thickness_mm(material.thickness_mm)
+        format_de_number(material.thickness_mm)
     )
 }
 
-/// Formats a material thickness for the selection list: whole millimeters
-/// without decimals, otherwise with a German decimal comma.
-fn format_thickness_mm(thickness_mm: f64) -> String {
-    if thickness_mm.fract() == 0.0 {
-        format!("{}", thickness_mm as i64)
+/// Formats a number for German UI inputs: integers without decimals,
+/// otherwise with a German decimal comma.
+pub fn format_de_number(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{}", value as i64)
     } else {
-        format!("{thickness_mm}").replace('.', ",")
+        format!("{value}").replace('.', ",")
     }
 }
 
@@ -937,6 +937,12 @@ mod tests {
             let message = parse_material_id(raw).expect_err("garbage must not parse silently");
             assert!(message.contains(raw));
         }
+    }
+
+    #[test]
+    fn given_number_when_formatting_german_then_uses_integer_or_decimal_comma() {
+        assert_eq!(format_de_number(2000.0), "2000");
+        assert_eq!(format_de_number(1.5), "1,5");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Root component: state, data flow and layout of the app.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use laser_city_shared::layer::Layer;
@@ -18,7 +18,11 @@ use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
     MapState, PreviewMode, PreviewPlan, PreviewState, SearchState, build_bbox_around,
-    collect_cutout_export_input, default_enabled_layers, parse_span_m, plan_preview,
+    collect_cutout_export_input, format_de_number, parse_span_m, plan_preview,
+};
+use crate::url_config::{
+    SharedPlace, UrlConfig, config_from_raw, parse_query, read_browser_query,
+    replace_browser_query, serialize_query,
 };
 
 /// Debounce for the expensive preview geometry build: typing coalesces
@@ -28,21 +32,74 @@ const PREVIEW_DEBOUNCE_MS: i32 = 250;
 #[component]
 pub fn App() -> impl IntoView {
     // --- Zustand ---
+    let defaults = UrlConfig::default();
     let query = RwSignal::new(String::new());
     let search_state = RwSignal::new(SearchState::Idle);
     let place = RwSignal::new(None::<GeocodeResult>);
-    let span_width_input = RwSignal::new("2000".to_string());
-    let span_height_input = RwSignal::new("2000".to_string());
-    let width_input = RwSignal::new("200".to_string());
-    let enabled = RwSignal::new(default_enabled_layers());
-    let width_factor_input = RwSignal::new("1".to_string());
-    let frame_width_input = RwSignal::new("6".to_string());
-    let city_name_enabled = RwSignal::new(true);
-    let material_id = RwSignal::new(Some(1));
+    let span_width_input = RwSignal::new(format_de_number(defaults.span_width_m));
+    let span_height_input = RwSignal::new(format_de_number(defaults.span_height_m));
+    let width_input = RwSignal::new(format_de_number(defaults.width_mm));
+    let enabled = RwSignal::new(defaults.enabled.clone());
+    let width_factor_input = RwSignal::new(format_de_number(defaults.width_factor));
+    let frame_width_input = RwSignal::new(format_de_number(defaults.frame_width_mm));
+    let city_name_enabled = RwSignal::new(defaults.city_name_enabled);
+    let material_id = RwSignal::new(Some(defaults.material_id));
     let map_state = RwSignal::new(MapState::Idle);
     let preview_mode = RwSignal::new(PreviewMode::TwoD);
     let request_gate = Rc::new(RequestGate::default());
     let active_request = Rc::new(RefCell::new(None::<AbortController>));
+    let url_error = RwSignal::new(None::<String>);
+
+    let apply_url_config = move |config: &UrlConfig| -> Result<(), String> {
+        let restored_place = match &config.place {
+            Some(shared) => {
+                let bbox = build_bbox_around(
+                    shared.lat,
+                    shared.lon,
+                    config.span_width_m,
+                    config.span_height_m,
+                )?;
+                Some(GeocodeResult {
+                    display_name: shared.display_name.clone(),
+                    lat: shared.lat,
+                    lon: shared.lon,
+                    bbox,
+                })
+            }
+            None => None,
+        };
+        place.set(restored_place);
+        span_width_input.set(format_de_number(config.span_width_m));
+        span_height_input.set(format_de_number(config.span_height_m));
+        width_input.set(format_de_number(config.width_mm));
+        enabled.set(config.enabled.clone());
+        width_factor_input.set(format_de_number(config.width_factor));
+        frame_width_input.set(format_de_number(config.frame_width_mm));
+        city_name_enabled.set(config.city_name_enabled);
+        material_id.set(Some(config.material_id));
+        Ok(())
+    };
+
+    match read_browser_query() {
+        Ok(current_query) => match parse_query(&current_query) {
+            Ok(Some(config)) => {
+                if let Err(message) = apply_url_config(&config) {
+                    url_error.set(Some(format!("Die geteilte URL ist ungültig: {message}")));
+                } else {
+                    let canonical = serialize_query(&config, &current_query)
+                        .and_then(|query| replace_browser_query(&query));
+                    if let Err(message) = canonical {
+                        url_error.set(Some(message));
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(message) => {
+                url_error.set(Some(format!("Die geteilte URL ist ungültig: {message}")));
+            }
+        },
+        Err(message) => url_error.set(Some(message)),
+    }
 
     // Reload map data when place, excerpt or layers change.
     Effect::new(move || {
@@ -145,6 +202,49 @@ pub fn App() -> impl IntoView {
         });
     });
 
+    let first_url_update = Cell::new(true);
+    Effect::new(move || {
+        let current_place = place.get();
+        let span_width_raw = span_width_input.get();
+        let span_height_raw = span_height_input.get();
+        let width_raw = width_input.get();
+        let current_enabled = enabled.get();
+        let width_factor_raw = width_factor_input.get();
+        let frame_width_raw = frame_width_input.get();
+        let current_city_name = city_name_enabled.get();
+        let current_material = material_id.get();
+
+        if first_url_update.replace(false) {
+            return;
+        }
+        let shared_place = current_place.as_ref().map(|current| SharedPlace {
+            display_name: current.display_name.clone(),
+            lat: current.lat,
+            lon: current.lon,
+        });
+        // Invalid intermediate input keeps the last valid URL and any existing URL error.
+        let Ok(config) = config_from_raw(
+            shared_place,
+            &span_width_raw,
+            &span_height_raw,
+            &width_raw,
+            &current_enabled,
+            &width_factor_raw,
+            &frame_width_raw,
+            current_city_name,
+            current_material,
+        ) else {
+            return;
+        };
+        url_error.set(None);
+        let result = read_browser_query()
+            .and_then(|current_query| serialize_query(&config, &current_query))
+            .and_then(|query| replace_browser_query(&query));
+        if let Err(message) = result {
+            url_error.set(Some(message));
+        }
+    });
+
     // Live physical preview from the same input used for export. Cheap
     // states (empty, loading, validation errors) update immediately; the
     // expensive geometry build is debounced so typing does not queue one
@@ -154,6 +254,10 @@ pub fn App() -> impl IntoView {
     let preview_gate = Rc::new(RequestGate::default());
     Effect::new(move |_| {
         let request_id = preview_gate.next();
+        if let Some(message) = url_error.get() {
+            preview.set(PreviewState::Error(message));
+            return;
+        }
         let current_place = place.get();
         let width_raw = width_input.get();
         let span_width_raw = span_width_input.get();

@@ -2,49 +2,82 @@
 version: 1
 slug: "crates-frontend-src-card-settings-rs"
 primary_target: "crates/frontend/src/card_settings.rs"
-related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/cutout_model.rs","crates/frontend/style.css"]
+related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/url_config.rs","crates/frontend/src/card_export.rs","crates/frontend/src/cutout_model.rs","crates/frontend/style.css"]
 ---
 
-# Surface Brief: Einstellungen (2–6) — Bild-Look-Schneidegeometrie
+# Surface Brief: Settings and app state — image-look geometry with shareable URL configuration
 
-Scope: crates/frontend/src/card_settings.rs, app.rs, model.rs, cutout_model.rs
-und die zugehörigen Regeln in crates/frontend/style.css. Mode: Operate —
-bestehendes Apple-HIG-DOM, NumberField-Muster und deutsche Copy bleiben
-erhalten; die freigegebenen Bild-Look-Parameter ersetzen die alten
-Stegbreiten-Felder.
+Scope: crates/frontend/src/card_settings.rs, app.rs, model.rs, url_config.rs,
+card_export.rs, cutout_model.rs and the existing rules in
+crates/frontend/style.css. Mode: Operate — keep the incumbent Apple-HIG DOM,
+NumberField pattern, native controls and German UI copy. No visual redesign.
 
 ## Direction contract
 
-- **THESIS:** Die Einstellungen machen den physischen Bild-Look steuerbar:
-  rechteckiger Kartenausschnitt (Breite × Höhe), Straßenbreiten nach
-  Straßenklasse mit einem globalen Breitenfaktor, 6-mm-Standardrahmen und
-  ein ausgestanztes Namensschild. Refused: Konfigurationsdialoge pro
-  Straßenklasse, neue Widget-Typen, eine neue Farbwelt, Gravur-Modi.
-- **OWN-WORLD:** Apple-HIG-Materialien, vorhandene Fill-/Separator-Tokens,
-  Inter, 9px Control-Radien, bestehender width-row-/segmented-Rhythmus und
-  ruhige Inline-Hinweistexte. Native Inputs bleiben tastaturbedienbar.
-- **STORY:** Nutzer stellt Ausschnitt Breite/Höhe in Metern ein (Presets
-  1000/2000/5000), wählt die Ausgabebreite, schaltet Layer (Gewässer und
-  Parks werden als Aussparung geführt), skaliert alle Stegbreiten mit dem
-  Breitenfaktor (0,5–2,0, Standard 1), setzt die Rahmenbreite (Standard
-  6 mm) und stanzt optional den kurzen Ortsnamen als Schild in den unteren
-  Rahmen. Fehlermeldungen nennen Problem und Recovery auf Deutsch.
-- **FIRST VIEWPORT:** In der linken Kontrollspalte stehen die beiden
-  Ausschnitt-Felder übereinander über der Ausgabebreite; der Breitenfaktor
-  ersetzt das alte Stegbreiten-Feld an derselben Position in Sektion 5.
-- **FORM:** Gepinnte Apple-HIG-Richtung und ausdrücklicher User-Accept für
-  den Bild-Look (Grilling-Runden, „Passt"); lokale Erweiterung ohne Roll.
-  seed: none (pinned).
-- **FINISH:** "unreviewed and undocumented is unfinished; this build ends
-  with the finish review, the verdict, DESIGN.md, and every shipping raster
-  carrying its provenance"
+- **THESIS:** The settings make the physical image look controllable:
+  rectangular map excerpt, class-based road widths with one global factor,
+  frame width and an optional cut-out place name. The same valid configuration
+  is shareable through the address bar and restorable from a URL. Refused:
+  per-road-class dialogs, new widget types, a new color world, engraving modes,
+  a share dialog, a copy button, UI-only state in the URL, or OSM snapshots.
+- **OWN-WORLD:** Apple-HIG materials, existing fill/separator tokens, Inter,
+  9px control radii, the existing width-row/segmented rhythm and quiet inline
+  status copy. URL errors reuse the existing preview overlay with role="alert".
+  No new tokens, controls, overlays or motion.
+- **STORY:** The user adjusts excerpt, output width, layers, road-width factor,
+  frame and optional place name. Every valid change canonically replaces the
+  query string without adding a history entry. Opening a shared URL restores
+  the selected place and settings, then fetches current OSM data through the
+  existing automatic map flow. Invalid known values produce an actionable
+  German error; unrelated query parameters survive updates.
+- **FIRST VIEWPORT:** No layout change. The existing controls remain in their
+  current order; a URL error appears in the existing preview error state.
+- **FORM:** Pinned Apple-HIG direction plus the explicitly approved URL-sharing
+  specification. Local refinement without a visual roll. seed: none (pinned).
+- **FINISH:** Unreviewed and undocumented is unfinished; finish with craft-floor
+  self-review, fresh renders where tooling permits, detect, tests and clippy.
+
+## Approved URL behavior
+
+- Versioned readable query parameters; defaults omitted and canonical values
+  emitted in stable order. Coordinates are rounded to six decimal places,
+  with trailing zeros omitted. Version-less known keys are read as the current
+  version and canonicalized to v=1; explicit unsupported versions are errors.
+- Only map/export configuration is serialized: place lat/lon/display_name,
+  spans, output width, layers, width factor, frame width, city-name toggle and
+  effective material ID. Search text, export format, preview mode, 3D controls,
+  camera and derived values stay out.
+- Updates begin after the first valid user change, even before place selection.
+  An unchanged startup without configuration does not rewrite the address bar.
+- Valid shared URLs are canonicalized immediately and restored without a second
+  geocode request. Partial URLs without a place restore settings but fetch no map.
+- Invalid known values, duplicate known keys and explicit unsupported versions
+  fail atomically with a visible German message. Unknown foreign parameters are
+  ignored when reading and preserved as raw segments when writing. Invalid URLs
+  and their visible error remain unchanged until the next valid change.
 
 ## Verification
 
-- craft-floor.md self-review durch den umsetzenden Agenten (Copy: deutsche,
-  knappe Texte, Fehler mit Recovery; Controls: eigene aria-labels je
-  Ausschnitt-Feld; States: ungültige Eingaben bleiben im Feld sichtbar).
-- Frische Renders via `impeccable shot` waren in dieser Session nicht
-  möglich (trunk nicht installiert, kein Frontend-Build); Substitution
-  disclosed im Session-Abschluss. Nachholen, sobald trunk verfügbar ist.
-- `cargo test -p laser-city-frontend` (50 Tests) und Clippy grün.
+- Eighteen native behavior tests at the confirmed url_config seam. Full workspace
+  suite on the review-fix stand: 287 passed (70 frontend, 45 server, 172 shared),
+  none failed. fmt, native workspace clippy and wasm32 frontend clippy are green
+  with warnings denied. Trunk 0.22.3 and server builds succeed.
+- Browser acceptance at the real location/history seam passed: unchanged clean
+  startup, first-change update, invalid intermediate edit with stable last valid
+  URL, partial restore without a map request, full restore with current OSM data
+  and no second geocode, invalid and unsupported URLs with atomic German alerts,
+  URL errors persisting through invalid edits until a valid change, version-less
+  canonicalization, raw foreign-segment preservation, five edits without history
+  growth, Back/Forward between documents, and excluded search/2D/3D state.
+  Detailed evidence is recorded in the session's url-browser-results.md.
+- craft-floor.md self-review covered clean, restored, loading and invalid states.
+  Loading was captured on desktop against a deterministic ten-second local
+  upstream; clean, restored and invalid desktop renders plus the invalid mobile
+  render were also checked. Restored content renders the real map and export
+  controls; the mobile error wraps without horizontal overflow. No tokens or
+  visual components changed, so DESIGN.md needs no update.
+- `impeccable shot` produced early blank frames and exposes no wait option.
+  Disclosed fallback: Chromium virtual-time captures for clean/invalid/restored
+  desktop states and CamoFox full-page capture for mobile layout. CamoFox's
+  screenshot font substitutes some glyphs; Chromium renders the same copy
+  correctly. `impeccable detect --json --changed` returned no findings.
