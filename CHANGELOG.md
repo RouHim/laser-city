@@ -1,3 +1,10 @@
+# [0.7.0](https://github.com/RouHim/laser-city/compare/v0.6.1...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* **plaque:** selectable plaque fonts with stencil default ([#18](https://github.com/RouHim/laser-city/issues/18)) ([731a29c](https://github.com/RouHim/laser-city/commit/731a29cba1991dcc830f1bc365f7a0ec3e224f1b))
+
 ## [0.6.1](https://github.com/RouHim/laser-city/compare/v0.6.0...v0.6.1) (2026-12-27)
 
 
