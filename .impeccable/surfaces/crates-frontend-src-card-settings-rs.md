@@ -26,11 +26,13 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   No new tokens, controls, overlays or motion.
 - **STORY:** The user adjusts excerpt, output width, layers, road-width factor,
   frame and optional place name. The factor accepts 0.25–2.0 while effective
-  web widths retain the physical 0.5 mm minimum. Every valid change canonically
-  replaces the query string without adding a history entry. Opening a shared URL
-  restores the selected place and settings, then fetches current OSM data through
-  the existing automatic map flow. Invalid known values produce an actionable
-  German error; unrelated query parameters survive updates.
+  web and bridge widths retain the physical 0.5 mm minimum. Presets intentionally
+  remain 0.5/1/2; lower values are entered manually or restored from a URL.
+  Every valid change canonically replaces the query string without adding a
+  history entry. Opening a shared URL restores the selected place and settings,
+  then fetches current OSM data through the existing automatic map flow. Invalid
+  known values produce an actionable German error; unrelated query parameters
+  survive updates.
 - **FIRST VIEWPORT:** No layout change. The existing controls remain in their
   current order; a URL error appears in the existing preview error state.
 - **FORM:** Pinned Apple-HIG direction plus the explicitly approved URL-sharing
@@ -44,6 +46,8 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   emitted in stable order. Coordinates are rounded to six decimal places,
   with trailing zeros omitted. Version-less known keys are read as the current
   version and canonicalized to v=1; explicit unsupported versions are errors.
+- The 0.25 range widening remains on v=1; no version bump is introduced.
+  Older frontends can reject newly shared factors below 0.5.
 - Only map/export configuration is serialized: place lat/lon/display_name,
   spans, output width, layers, width factor, frame width, city-name toggle and
   effective material ID. Search text, export format, preview mode, 3D controls,
@@ -58,6 +62,19 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   and their visible error remain unchanged until the next valid change.
 
 ## Verification
+
+- Latest 0.25-range verification: 305 workspace tests passed (80 frontend,
+  45 server, 180 shared), none failed. fmt, native workspace clippy with
+  warnings denied, the trunk 0.22.3 frontend build and the server build succeed.
+  Web and bridge physical-floor tests pass at factor 0.25.
+- Latest browser/craft-floor check: `?v=1&width_factor=0.25` was accepted
+  without an alert; `width_factor=0.24` showed the German range error. Fresh
+  1440px desktop and 390px mobile captures showed the new hint without overflow.
+  `impeccable detect --json --changed` returned no findings. `impeccable shot`
+  again captured only the background, so Chromium virtual-time captures were
+  used as the disclosed fallback.
+
+### Earlier URL-sharing baseline
 
 - Eighteen native behavior tests at the confirmed url_config seam. Full workspace
   suite on the review-fix stand: 287 passed (70 frontend, 45 server, 172 shared),

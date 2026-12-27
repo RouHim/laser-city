@@ -1017,6 +1017,18 @@ mod tests {
         )
     }
 
+    fn sorted_waste_heights(geometry: &CutoutGeometry) -> Vec<f64> {
+        let mut heights: Vec<f64> = geometry.top_cut_paths[1..]
+            .iter()
+            .map(|ring| {
+                let (_, min_y, _, max_y) = bounds(ring);
+                max_y - min_y
+            })
+            .collect();
+        heights.sort_by(f64::total_cmp);
+        heights
+    }
+
     #[test]
     fn given_overlapping_rectangles_when_unifying_then_one_solid_without_internal_edges() {
         let polygons = union_polygons(&[
@@ -1131,14 +1143,7 @@ mod tests {
 
         // Waste rings between frame and webs, sorted top to bottom:
         // 6..8.8 (2.8), 11.2..19.5 (8.3), 20.5..24 (3.5).
-        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
-            .iter()
-            .map(|ring| {
-                let (_, min_y, _, max_y) = bounds(ring);
-                max_y - min_y
-            })
-            .collect();
-        waste_heights.sort_by(f64::total_cmp);
+        let waste_heights = sorted_waste_heights(&geometry);
         assert_eq!(waste_heights.len(), 3);
         for (actual, expected) in waste_heights.iter().zip([2.8, 3.5, 8.3]) {
             assert!(
@@ -1160,14 +1165,7 @@ mod tests {
         let geometry = build_cutout(&input).expect("scaled web");
 
         // Effective width 2.8 mm: waste above and below are both 7.6 mm.
-        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
-            .iter()
-            .map(|ring| {
-                let (_, min_y, _, max_y) = bounds(ring);
-                max_y - min_y
-            })
-            .collect();
-        waste_heights.sort_by(f64::total_cmp);
+        let waste_heights = sorted_waste_heights(&geometry);
         assert_eq!(waste_heights.len(), 2);
         for height in &waste_heights {
             assert!(
@@ -1423,14 +1421,7 @@ mod tests {
 
         // The effective width stays at the physical 0.5 mm floor, leaving
         // two 8.75 mm waste regions inside the 18 mm-high frame opening.
-        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
-            .iter()
-            .map(|ring| {
-                let (_, min_y, _, max_y) = bounds(ring);
-                max_y - min_y
-            })
-            .collect();
-        waste_heights.sort_by(f64::total_cmp);
+        let waste_heights = sorted_waste_heights(&geometry);
         assert_eq!(waste_heights.len(), 2);
         for height in &waste_heights {
             assert!(
@@ -1438,6 +1429,26 @@ mod tests {
                 "waste heights: {waste_heights:?}"
             );
         }
+    }
+
+    #[test]
+    fn given_minimum_width_factor_when_building_cutout_then_bridge_matches_physical_floor() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.island_paths = vec![rectangle(9.0, 10.0, 13.0, 15.0).outer];
+        input.width_factor = 0.25;
+
+        let minimum = build_cutout(&input).expect("minimum factor bridge");
+
+        // Without linear paths this factor changes only the bridge width:
+        // 1.2 mm * (0.5 / 1.2) is exactly the physical 0.5 mm floor.
+        input.width_factor = 0.5 / BRIDGE_BASE_WIDTH_MM;
+        let at_floor = build_cutout(&input).expect("physical floor bridge");
+
+        assert_eq!(minimum.bridge_count, 1);
+        assert_eq!(
+            minimum, at_floor,
+            "factor 0.25 must produce the same bridge as the 0.5 mm floor"
+        );
     }
 
     #[test]
