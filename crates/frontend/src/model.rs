@@ -641,6 +641,7 @@ mod tests {
 
     #[test]
     fn given_valid_input_when_parsing_width_factor_then_returns_value() {
+        assert_eq!(parse_width_factor("0,25").expect("minimum"), 0.25);
         assert_eq!(parse_width_factor("1").expect("valid"), 1.0);
         assert_eq!(parse_width_factor("0,5").expect("comma"), 0.5);
         assert_eq!(parse_width_factor("2").expect("maximum"), 2.0);
@@ -650,10 +651,11 @@ mod tests {
     fn given_invalid_input_when_parsing_width_factor_then_actionable_error_without_mm() {
         assert!(parse_width_factor("").is_err());
         assert!(parse_width_factor("abc").is_err());
-        assert!(parse_width_factor("0,4").is_err());
+        assert!(parse_width_factor("0,24").is_err());
         assert!(parse_width_factor("2,1").is_err());
         let message = parse_width_factor("3").expect_err("out of range");
         assert!(message.contains("Breitenfaktor"));
+        assert!(message.contains("zwischen 0,25 und 2"), "{message}");
         assert!(!message.contains("mm"), "factor is unitless: {message}");
     }
 
@@ -930,7 +932,7 @@ mod tests {
             "2000",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
-            "0,3",
+            "0,2",
             "3",
             true,
             PlaqueFont::default(),
@@ -1069,7 +1071,7 @@ mod tests {
 
     #[test]
     fn given_invalid_width_factor_or_frame_when_planning_preview_then_error() {
-        for (width_factor, frame_width) in [("3", "6"), ("1", "1"), ("0.4", "6"), ("1", "11")] {
+        for (width_factor, frame_width) in [("3", "6"), ("1", "1"), ("0.2", "6"), ("1", "11")] {
             let plan = plan_preview(
                 Some(&sample_place()),
                 "200",
@@ -1177,7 +1179,7 @@ mod tests {
             "2000",
             &MapState::Ready(sample_response()),
             &roads_enabled(),
-            "1",
+            "0,25",
             "6",
         );
 

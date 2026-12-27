@@ -40,7 +40,7 @@ pub const MIN_FRAME_WIDTH_MM: f64 = 2.0;
 pub const MAX_FRAME_WIDTH_MM: f64 = 10.0;
 /// Global scaling factor for all web and bridge widths.
 pub const DEFAULT_WIDTH_FACTOR: f64 = 1.0;
-pub const MIN_WIDTH_FACTOR: f64 = 0.5;
+pub const MIN_WIDTH_FACTOR: f64 = 0.25;
 pub const MAX_WIDTH_FACTOR: f64 = 2.0;
 /// Physical limits for one effective web width after factor scaling.
 pub const MIN_EFFECTIVE_WEB_WIDTH_MM: f64 = 0.5;
@@ -1024,6 +1024,18 @@ mod tests {
         )
     }
 
+    fn sorted_waste_heights(geometry: &CutoutGeometry) -> Vec<f64> {
+        let mut heights: Vec<f64> = geometry.top_cut_paths[1..]
+            .iter()
+            .map(|ring| {
+                let (_, min_y, _, max_y) = bounds(ring);
+                max_y - min_y
+            })
+            .collect();
+        heights.sort_by(f64::total_cmp);
+        heights
+    }
+
     #[test]
     fn given_overlapping_rectangles_when_unifying_then_one_solid_without_internal_edges() {
         let polygons = union_polygons(&[
@@ -1138,14 +1150,7 @@ mod tests {
 
         // Waste rings between frame and webs, sorted top to bottom:
         // 6..8.8 (2.8), 11.2..19.5 (8.3), 20.5..24 (3.5).
-        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
-            .iter()
-            .map(|ring| {
-                let (_, min_y, _, max_y) = bounds(ring);
-                max_y - min_y
-            })
-            .collect();
-        waste_heights.sort_by(f64::total_cmp);
+        let waste_heights = sorted_waste_heights(&geometry);
         assert_eq!(waste_heights.len(), 3);
         for (actual, expected) in waste_heights.iter().zip([2.8, 3.5, 8.3]) {
             assert!(
@@ -1167,14 +1172,7 @@ mod tests {
         let geometry = build_cutout(&input).expect("scaled web");
 
         // Effective width 2.8 mm: waste above and below are both 7.6 mm.
-        let mut waste_heights: Vec<f64> = geometry.top_cut_paths[1..]
-            .iter()
-            .map(|ring| {
-                let (_, min_y, _, max_y) = bounds(ring);
-                max_y - min_y
-            })
-            .collect();
-        waste_heights.sort_by(f64::total_cmp);
+        let waste_heights = sorted_waste_heights(&geometry);
         assert_eq!(waste_heights.len(), 2);
         for height in &waste_heights {
             assert!(
@@ -1446,14 +1444,76 @@ mod tests {
     }
 
     #[test]
+    fn given_minimum_width_factor_when_building_cutout_then_physical_web_floor_is_kept() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.width_factor = 0.25;
+        input.linear_paths = vec![LinearPath {
+            points: vec![point(6.0, 15.0), point(34.0, 15.0)],
+            width_mm: 1.0,
+        }];
+
+        let geometry = build_cutout(&input).expect("minimum width factor");
+
+        // The effective width stays at the physical 0.5 mm floor, leaving
+        // two 8.75 mm waste regions inside the 18 mm-high frame opening.
+        let waste_heights = sorted_waste_heights(&geometry);
+        assert_eq!(waste_heights.len(), 2);
+        for height in &waste_heights {
+            assert!(
+                (height - 8.75).abs() < 0.01,
+                "waste heights: {waste_heights:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_minimum_width_factor_when_building_cutout_then_bridge_matches_physical_floor() {
+        let mut input = CutoutInput::new(40.0, 30.0);
+        input.island_paths = vec![vec![point(9.0, 10.0), point(13.0, 13.0), point(12.0, 16.0)]];
+        input.width_factor = 0.25;
+
+        let geometry = build_cutout(&input).expect("minimum factor bridge");
+
+        assert_eq!(geometry.bridge_count, 1);
+        assert_eq!(geometry.omitted_components, 0);
+
+        // The triangle's closest corner forces a horizontal bridge from x=6
+        // to x=9. At x=7.5 only that bridge crosses the frame opening.
+        let x = 7.5;
+        let mut inner_crossings: Vec<f64> = geometry
+            .retained_polygons
+            .iter()
+            .flat_map(|polygon| std::iter::once(&polygon.outer).chain(polygon.holes.iter()))
+            .flat_map(|ring| ring.windows(2))
+            .filter_map(|pair| {
+                let start = pair[0];
+                let end = pair[1];
+                ((start.x <= x && end.x > x) || (end.x <= x && start.x > x))
+                    .then_some(start.y + (x - start.x) * (end.y - start.y) / (end.x - start.x))
+            })
+            .filter(|y| *y > 6.0 && *y < 24.0)
+            .collect();
+        inner_crossings.sort_by(f64::total_cmp);
+
+        assert_eq!(inner_crossings.len(), 2, "{inner_crossings:?}");
+        let bridge_width = inner_crossings[1] - inner_crossings[0];
+        // Keep the literal: it pins the physical requirement independently
+        // of the constant used by the implementation.
+        assert!(
+            (bridge_width - 0.5).abs() < 0.001,
+            "bridge width: {bridge_width}, crossings: {inner_crossings:?}"
+        );
+    }
+
+    #[test]
     fn given_width_factor_below_range_when_building_cutout_then_input_is_rejected() {
         let mut input = CutoutInput::new(40.0, 30.0);
-        input.width_factor = 0.4;
+        input.width_factor = 0.2;
 
         assert_eq!(
             build_cutout(&input),
             Err(GeoError::InvalidWidthRangeMm {
-                value: 0.4,
+                value: 0.2,
                 minimum: MIN_WIDTH_FACTOR,
                 maximum: MAX_WIDTH_FACTOR,
             })
