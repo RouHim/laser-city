@@ -1,4 +1,4 @@
-//! Card "7 · Preview": renders the generated cutout SVG or its physical 3D mesh.
+//! Card "Preview": renders the generated cutout SVG or its physical 3D mesh.
 
 use leptos::prelude::*;
 
@@ -8,7 +8,7 @@ use crate::preview_3d::Preview3D;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[component]
-fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
+fn Preview3D(preview: ReadSignal<PreviewState>) -> impl IntoView {
     view! {
         <div class="preview-overlay">
             <p>{move || {
@@ -21,13 +21,13 @@ fn Preview3D(preview: Memo<PreviewState>) -> impl IntoView {
 
 #[component]
 pub fn PreviewCard(
-    preview: Memo<PreviewState>,
+    preview: ReadSignal<PreviewState>,
     svg: Memo<String>,
     mode: RwSignal<PreviewMode>,
 ) -> impl IntoView {
     view! {
         <section class="card preview-card">
-            <h2>{"7 · Vorschau"}</h2>
+            <h2>{"Vorschau"}</h2>
             <div class="segmented preview-mode-switch" role="group" aria-label="Vorschaumodus">
                 <button
                     type="button"

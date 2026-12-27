@@ -92,6 +92,56 @@ pub enum PreviewState {
     Ready(PreviewData),
 }
 
+/// Outcome of the cheap preview input check in [`plan_preview`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreviewPlan {
+    /// Show this state right away; no geometry build is needed.
+    Immediate(PreviewState),
+    /// Map data is ready: run the debounced geometry build.
+    Build,
+}
+
+/// Checks the preview inputs without touching the expensive geometry.
+/// Returns the state to show immediately, or [`PreviewPlan::Build`]
+/// when the map is ready and the debounced build should run. The check
+/// order matches the error priority of the export input collection.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_preview(
+    place: Option<&GeocodeResult>,
+    width_raw: &str,
+    span_width_raw: &str,
+    span_height_raw: &str,
+    map_state: &MapState,
+    enabled: &HashSet<Layer>,
+    width_factor_raw: &str,
+    frame_width_raw: &str,
+) -> PreviewPlan {
+    if place.is_none() {
+        return PreviewPlan::Immediate(PreviewState::Empty);
+    }
+    for parsed in [
+        parse_width_mm(width_raw),
+        parse_span_m(span_width_raw),
+        parse_span_m(span_height_raw),
+        parse_width_factor(width_factor_raw),
+        parse_frame_width_mm(frame_width_raw),
+    ] {
+        if let Err(message) = parsed {
+            return PreviewPlan::Immediate(PreviewState::Error(message));
+        }
+    }
+    if enabled.is_empty() {
+        return PreviewPlan::Immediate(PreviewState::Error(
+            "Bitte mindestens einen Layer aktivieren.".to_string(),
+        ));
+    }
+    match map_state {
+        MapState::Idle | MapState::Loading => PreviewPlan::Immediate(PreviewState::Loading),
+        MapState::Error(message) => PreviewPlan::Immediate(PreviewState::Error(message.clone())),
+        MapState::Ready(_) => PreviewPlan::Build,
+    }
+}
+
 /// Feedback after an export click.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExportStatus {
@@ -927,5 +977,189 @@ mod tests {
 
         assert!(message.contains("999999"));
         assert!(message.contains("Material"));
+    }
+
+    fn roads_enabled() -> HashSet<Layer> {
+        [Layer::Roads].into_iter().collect()
+    }
+
+    #[test]
+    fn given_no_place_when_planning_preview_then_empty_even_with_invalid_width() {
+        let plan = plan_preview(
+            None,
+            "abc",
+            "2000",
+            "2000",
+            &MapState::Idle,
+            &roads_enabled(),
+            "1",
+            "6",
+        );
+
+        assert_eq!(plan, PreviewPlan::Immediate(PreviewState::Empty));
+    }
+
+    #[test]
+    fn given_invalid_width_when_planning_preview_then_error_before_map_state() {
+        let expected = parse_width_mm("abc").expect_err("invalid width");
+        for map_state in [
+            MapState::Loading,
+            MapState::Ready(sample_response()),
+            MapState::Error("Netzwerkfehler".to_string()),
+        ] {
+            let plan = plan_preview(
+                Some(&sample_place()),
+                "abc",
+                "2000",
+                "2000",
+                &map_state,
+                &roads_enabled(),
+                "1",
+                "6",
+            );
+
+            assert_eq!(
+                plan,
+                PreviewPlan::Immediate(PreviewState::Error(expected.clone()))
+            );
+        }
+    }
+
+    #[test]
+    fn given_invalid_span_when_planning_preview_then_error() {
+        for (span_width, span_height) in [("0", "2000"), ("2000", "-5"), ("abc", "2000")] {
+            let plan = plan_preview(
+                Some(&sample_place()),
+                "200",
+                span_width,
+                span_height,
+                &MapState::Ready(sample_response()),
+                &roads_enabled(),
+                "1",
+                "6",
+            );
+
+            assert!(
+                matches!(plan, PreviewPlan::Immediate(PreviewState::Error(_))),
+                "span {span_width}x{span_height} must error, got {plan:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_invalid_width_factor_or_frame_when_planning_preview_then_error() {
+        for (width_factor, frame_width) in [("3", "6"), ("1", "1"), ("0.4", "6"), ("1", "11")] {
+            let plan = plan_preview(
+                Some(&sample_place()),
+                "200",
+                "2000",
+                "2000",
+                &MapState::Ready(sample_response()),
+                &roads_enabled(),
+                width_factor,
+                frame_width,
+            );
+
+            assert!(
+                matches!(plan, PreviewPlan::Immediate(PreviewState::Error(_))),
+                "factor {width_factor} frame {frame_width} must error, got {plan:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_several_invalid_inputs_when_planning_preview_then_first_error_wins() {
+        let width_error = parse_width_mm("abc").expect_err("invalid width");
+        let plan = plan_preview(
+            Some(&sample_place()),
+            "abc",
+            "abc",
+            "2000",
+            &MapState::Ready(sample_response()),
+            &HashSet::new(),
+            "3",
+            "1",
+        );
+
+        assert_eq!(
+            plan,
+            PreviewPlan::Immediate(PreviewState::Error(width_error))
+        );
+    }
+
+    #[test]
+    fn given_no_enabled_layers_when_planning_preview_then_layer_error_before_map_state() {
+        let plan = plan_preview(
+            Some(&sample_place()),
+            "200",
+            "2000",
+            "2000",
+            &MapState::Loading,
+            &HashSet::new(),
+            "1",
+            "6",
+        );
+
+        assert_eq!(
+            plan,
+            PreviewPlan::Immediate(PreviewState::Error(
+                "Bitte mindestens einen Layer aktivieren.".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn given_map_idle_or_loading_when_planning_preview_then_loading() {
+        for map_state in [MapState::Idle, MapState::Loading] {
+            let plan = plan_preview(
+                Some(&sample_place()),
+                "200",
+                "2000",
+                "2000",
+                &map_state,
+                &roads_enabled(),
+                "1",
+                "6",
+            );
+
+            assert_eq!(plan, PreviewPlan::Immediate(PreviewState::Loading));
+        }
+    }
+
+    #[test]
+    fn given_map_error_when_planning_preview_then_that_error() {
+        let plan = plan_preview(
+            Some(&sample_place()),
+            "200",
+            "2000",
+            "2000",
+            &MapState::Error("Kartendienst nicht erreichbar".to_string()),
+            &roads_enabled(),
+            "1",
+            "6",
+        );
+
+        assert_eq!(
+            plan,
+            PreviewPlan::Immediate(PreviewState::Error(
+                "Kartendienst nicht erreichbar".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn given_ready_map_and_valid_inputs_when_planning_preview_then_build() {
+        let plan = plan_preview(
+            Some(&sample_place()),
+            "200",
+            "2000",
+            "2000",
+            &MapState::Ready(sample_response()),
+            &roads_enabled(),
+            "1",
+            "6",
+        );
+
+        assert_eq!(plan, PreviewPlan::Build);
     }
 }

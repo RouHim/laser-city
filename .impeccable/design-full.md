@@ -13,11 +13,10 @@ system (`prefers-color-scheme`). Source of truth for tokens: `crates/frontend/st
   metrics; SF Pro is not redistributable, Inter is the OFL-licensed standard
   match. The detector rule `overused-font` is ignored with this justification
   in `.impeccable/config.json` (pinned brief overrides pattern warnings).
-- Scale: Large Title `clamp(26px, 3.5vw, 32px)` / 600 / -0.015em; card title
-  19px / 650 / -0.015em; section label 12px / 600 / uppercase / 0.06em
-  (secondary); body 15px / 1.45; hints 13px; footer 12px.
-- Wordmark: **Laser City** (Title Case with a space), with `white-space: nowrap`
-  and `text-wrap: balance`. Product and repository naming remains `laser-city`.
+- Scale: card title 19px / 650 / -0.015em; section label 12px / 600 / uppercase
+  / 0.06em (secondary); body 15px / 1.45; hints 13px; footer 12px. The page has
+  no Large Title / wordmark header (removed on explicit user request); product
+  and repository naming remains `laser-city`.
 - Numerals: `font-variant-numeric: tabular-nums` on inputs, units, segments.
 
 ## Color tokens
@@ -104,8 +103,9 @@ reduced-motion). No scattered section fades.
 
 - Inter instead of SF Pro: licensing, see Typography. Detector ignore
   justified in `.impeccable/config.json`.
-- Wordmark **Laser City** chosen through impeccable live accept `68befadb`;
-  the lowercase hyphenated rendering was rejected by the user.
+- Wordmark **Laser City** was chosen through impeccable live accept `68befadb`;
+  the lowercase hyphenated rendering was rejected by the user. Superseded: the
+  whole header (wordmark included) was later removed on explicit user request.
 - Paper preview in dark mode: WYSIWYG beats dark-mode purity.
 - City-name cap height starts at 2% of canvas width (clamped 1–4 mm), then
   uses measured ink bounds: long names shrink proportionally to the 1 mm
@@ -115,7 +115,13 @@ reduced-motion). No scattered section fades.
   Operate mode); popup stays native like Apple pickers. Flex containment with
   ellipsis was chosen through live accept `856b4ffc`.
 - The header subtitle was removed through the manual UI apply workflow; the
-  displayed wordmark is the only header text.
+  entire header was later removed on explicit user request — the app starts
+  directly with the two-column layout.
+- Full-width desktop layout on explicit user request: no max-width container,
+  the preview column takes all remaining width next to the fixed 380px controls,
+  and 2D SVG / 3D stage are height-capped to the viewport on desktop
+  (min-width 901px) so the preview stays fully visible. Card titles carry no
+  section numbers (removed on user request; the craft floor bans them).
 
 ## Process notes (disclosed substitutions)
 

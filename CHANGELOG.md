@@ -1,3 +1,22 @@
+## [0.5.1](https://github.com/RouHim/laser-city/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Performance Improvements
+
+* debounce the 2D preview geometry build ([#14](https://github.com/RouHim/laser-city/issues/14)) ([aee3fa6](https://github.com/RouHim/laser-city/commit/aee3fa64c7c810f81e83e084c86e49f5b3829df9))
+
+# [0.5.0](https://github.com/RouHim/laser-city/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **export:** use official material cut parameters and explain xTool 3D preview ([#12](https://github.com/RouHim/laser-city/issues/12)) ([b84d911](https://github.com/RouHim/laser-city/commit/b84d911d3ca4fb956d6089606e8163e0e3e87cdc))
+
+
+### Features
+
+* full-width desktop layout with larger preview and cleaner UI ([#13](https://github.com/RouHim/laser-city/issues/13)) ([491dcf5](https://github.com/RouHim/laser-city/commit/491dcf5be66ff5d2f0e7ef30259dc8891c22fa7b))
+
 # [0.4.0](https://github.com/RouHim/laser-city/compare/v0.3.1...v0.4.0) (2026-12-26)
 
 

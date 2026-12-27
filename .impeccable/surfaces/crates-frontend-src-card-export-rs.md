@@ -26,7 +26,11 @@ Gravur-Exportauswahl wird durch den freigegebenen Schnitt-Export ersetzt.
   Ortsnamen und das Oberseitenmaterial und lädt danach .xcs, .xs oder SVG als
   Paar herunter. Die Rückseite ist fest als Wellpappe ID 1424 mit 1 mm
   Randversatz ausgewiesen; Browser-Hinweise und Geometrie-Warnungen bleiben
-  vor dem Export sichtbar.
+  vor dem Export sichtbar. Ein ruhiger Hint unter den Format-Buttons erklaert,
+  dass die 3D-Vorschau in xTool Studio Material-Tiefenschnitte
+  (Oben/Mitte/Unten) zeigt und laut xTool vom Endergebnis abweichen kann,
+  waehrend unsere Vorschau das beabsichtigte Produkt aus denselben
+  Schnittdaten wie der Export zeigt.
 - **FIRST VIEWPORT:** In der linken Kontrollspalte stehen die neuen Felder in
   den Einstellungen über der Vorschau; in der Export-Karte stehen Material
   und die drei Format-Buttons in der bisherigen Reihenfolge .xcs → .xs → SVG.
@@ -44,3 +48,5 @@ Gravur-Exportauswahl wird durch den freigegebenen Schnitt-Export ersetzt.
   Download wird nicht als vollständiger Erfolg dargestellt.
 - Desktop/mobile, Fehler-, Leer-, Lade- und Warnzustände werden gerendert und
   gegen craft-floor.md geprüft; `.impeccable/review/` bleibt uncommitted.
+- Der xTool-Vorschau-Hint steht als `p.hint` unter den Format-Buttons, in der
+  vorhandenen ruhigen Inline-Sprache, ohne neue Tokens oder Overlays.
