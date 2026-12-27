@@ -164,6 +164,7 @@ mod tests {
     use super::*;
     use crate::dto::{BboxDto, LatLonDto, LayerDataDto, MapResponse, WayDto};
     use laser_city_shared::layer::Layer;
+    use laser_city_shared::plaque_font::PlaqueFont;
 
     fn sample_input() -> ExportInput {
         ExportInput {
@@ -198,6 +199,7 @@ mod tests {
             width_factor: 1.0,
             frame_width_mm: 3.0,
             city_name: None,
+            plaque_font: PlaqueFont::default(),
             material: None,
         }
     }

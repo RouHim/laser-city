@@ -18,6 +18,7 @@ use laser_city_shared::layer_paths::LayerPaths;
 use laser_city_shared::material::{XcsMaterial, find_material};
 use laser_city_shared::mm_canvas::MmCanvas;
 use laser_city_shared::osm_model::LatLon;
+use laser_city_shared::plaque_font::PlaqueFont;
 
 use crate::dto::{BboxDto, GeocodeResult, MapResponse, WayDto};
 
@@ -164,6 +165,8 @@ pub struct ExportInput {
     pub width_factor: f64,
     pub frame_width_mm: f64,
     pub city_name: Option<String>,
+    /// Font of the city-name plaque outline text.
+    pub plaque_font: PlaqueFont,
     /// Chosen material for the top sheet; `None` uses the default ID 1.
     pub material: Option<XcsMaterial>,
 }
@@ -230,6 +233,7 @@ pub fn collect_cutout_export_input(
     width_factor_raw: &str,
     frame_width_raw: &str,
     city_name_enabled: bool,
+    plaque_font: PlaqueFont,
     material_id: Option<u32>,
 ) -> Result<ExportInput, String> {
     let place = place.ok_or_else(|| "Bitte zuerst einen Ort auswählen.".to_string())?;
@@ -263,6 +267,7 @@ pub fn collect_cutout_export_input(
         width_factor,
         frame_width_mm,
         city_name,
+        plaque_font,
         material,
     })
 }
@@ -326,6 +331,16 @@ pub fn layer_label(layer: Layer) -> &'static str {
         Layer::Railways => "Bahnlinien",
         // Generated export layers are not map-layer checkboxes.
         Layer::Cutout => "Schnittkanten",
+    }
+}
+
+/// German display names of the plaque fonts in select order.
+pub fn plaque_font_label(font: PlaqueFont) -> &'static str {
+    match font {
+        PlaqueFont::StardosStencilBold => "Stencil-Serif (fett)",
+        PlaqueFont::StardosStencilRegular => "Stencil-Serif",
+        PlaqueFont::AllertaStencil => "Stencil-Sans",
+        PlaqueFont::DejaVuSerif => "Serif (klassisch)",
     }
 }
 
@@ -810,6 +825,7 @@ mod tests {
             "1",
             "3,5",
             true,
+            PlaqueFont::default(),
             Some(1),
         )
         .expect("cutout export input");
@@ -833,6 +849,7 @@ mod tests {
             "1",
             "3",
             false,
+            PlaqueFont::default(),
             None,
         )
         .expect("cutout export input");
@@ -853,6 +870,7 @@ mod tests {
             "1",
             "3",
             true,
+            PlaqueFont::default(),
             None,
         );
 
@@ -874,6 +892,7 @@ mod tests {
             "1",
             "3",
             true,
+            PlaqueFont::default(),
             None,
         );
 
@@ -892,6 +911,7 @@ mod tests {
             "1",
             "3",
             true,
+            PlaqueFont::default(),
             None,
         );
 
@@ -915,6 +935,7 @@ mod tests {
             "0,2",
             "3",
             true,
+            PlaqueFont::default(),
             None,
         );
 

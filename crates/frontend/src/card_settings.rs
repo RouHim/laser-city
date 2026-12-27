@@ -3,11 +3,12 @@
 use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
+use laser_city_shared::plaque_font::PlaqueFont;
 use leptos::prelude::*;
 
 use crate::model::{
     MAX_SPAN_M, format_de_number, layer_label, parse_frame_width_mm, parse_span_m,
-    parse_width_factor, parse_width_mm,
+    parse_width_factor, parse_width_mm, plaque_font_label,
 };
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
@@ -68,6 +69,7 @@ pub fn SettingsCard(
     width_factor_input: RwSignal<String>,
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
+    plaque_font: RwSignal<PlaqueFont>,
 ) -> impl IntoView {
     view! {
         <section class="card">
@@ -175,8 +177,31 @@ pub fn SettingsCard(
                 ></span>
                 <span>{"Ortsnamen als Schild in den unteren Rahmen stanzen"}</span>
             </label>
+            <label class="width-row material-row">
+                <span>{"Schrift"}</span>
+                <select
+                    class="material-select"
+                    aria-label="Schrift des Ortsschilds"
+                    prop:value=move || plaque_font.get().id_slug().to_string()
+                    on:change=move |ev| {
+                        if let Some(font) = PlaqueFont::from_slug(&event_target_value(&ev)) {
+                            plaque_font.set(font);
+                        }
+                    }
+                >
+                    <For
+                        each=move || PlaqueFont::ALL
+                        key=|font: &PlaqueFont| font.id_slug()
+                        children=move |font: PlaqueFont| {
+                            view! {
+                                <option value=font.id_slug()>{plaque_font_label(font)}</option>
+                            }
+                        }
+                    />
+                </select>
+            </label>
             <p class="hint">
-                {"Nur der kurze Ortsname; keine GPS-Daten und keine ODbL-Attribution im Export."}
+                {"Nur der kurze Ortsname; keine GPS-Daten und keine ODbL-Attribution im Export. Stencil-Schriften halten die Innenflächen der Buchstaben von selbst verbunden, die klassische Serif braucht dünne Stege."}
             </p>
         </section>
     }

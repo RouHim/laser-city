@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
+use laser_city_shared::plaque_font::PlaqueFont;
 
 const DEFAULT_MATERIAL_ID: u32 = 1;
 
@@ -21,6 +22,7 @@ pub struct UrlConfig {
     pub width_factor: f64,
     pub frame_width_mm: f64,
     pub city_name_enabled: bool,
+    pub plaque_font: PlaqueFont,
     pub material_id: u32,
 }
 
@@ -35,6 +37,7 @@ impl Default for UrlConfig {
             width_factor: 1.0,
             frame_width_mm: 6.0,
             city_name_enabled: true,
+            plaque_font: PlaqueFont::default(),
             material_id: DEFAULT_MATERIAL_ID,
         }
     }
@@ -75,6 +78,7 @@ pub fn config_from_raw(
     width_factor_raw: &str,
     frame_width_raw: &str,
     city_name_enabled: bool,
+    plaque_font: PlaqueFont,
     material_id: Option<u32>,
 ) -> Result<UrlConfig, String> {
     let config = UrlConfig {
@@ -86,6 +90,7 @@ pub fn config_from_raw(
         width_factor: crate::model::parse_width_factor(width_factor_raw)?,
         frame_width_mm: crate::model::parse_frame_width_mm(frame_width_raw)?,
         city_name_enabled,
+        plaque_font,
         material_id: material_id.unwrap_or(DEFAULT_MATERIAL_ID),
     };
     validate_config(&config)?;
@@ -124,6 +129,7 @@ fn is_config_key(key: &str) -> bool {
             | "width_factor"
             | "frame_width_mm"
             | "city_name"
+            | "font"
             | "material"
     )
 }
@@ -187,6 +193,11 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
                         ));
                     }
                 };
+            }
+            "font" => {
+                config.plaque_font = PlaqueFont::from_slug(value.as_ref()).ok_or_else(|| {
+                    format!("„{value}“ ist keine gültige Schrift in der geteilten URL.")
+                })?;
             }
             "material" => {
                 config.material_id = value.as_ref().parse::<u32>().map_err(|_| {
@@ -283,6 +294,9 @@ pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String
     if !config.city_name_enabled {
         serializer.append_pair("city_name", "false");
     }
+    if config.plaque_font != defaults.plaque_font {
+        serializer.append_pair("font", config.plaque_font.id_slug());
+    }
     if config.material_id != defaults.material_id {
         serializer.append_pair("material", &config.material_id.to_string());
     }
@@ -374,6 +388,7 @@ mod tests {
             width_factor: 1.5,
             frame_width_mm: 8.0,
             city_name_enabled: false,
+            plaque_font: PlaqueFont::DejaVuSerif,
             material_id: 174,
         }
     }
@@ -388,6 +403,7 @@ mod tests {
             width_factor: 1.0,
             frame_width_mm: 6.0,
             city_name_enabled: true,
+            plaque_font: PlaqueFont::default(),
             material_id: 1,
         }
     }
@@ -405,8 +421,33 @@ mod tests {
 
         assert_eq!(
             query,
-            "v=1&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&span_height=1800&width_mm=250&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&material=174"
+            "v=1&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&span_height=1800&width_mm=250&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&font=dejavu-serif&material=174"
         );
+    }
+
+    #[test]
+    fn given_font_param_when_parsing_then_resolves_slug_and_rejects_unknown() {
+        let parsed = parse_query("v=1&font=allerta")
+            .expect("valid font URL")
+            .expect("configuration present");
+        assert_eq!(parsed.plaque_font, PlaqueFont::AllertaStencil);
+        assert_eq!(
+            serialize_query(&parsed, "v=1&font=allerta").expect("canonical URL"),
+            "v=1&font=allerta"
+        );
+
+        // The default font is omitted from the canonical query.
+        let default_font = parse_query("v=1&font=stardos-bold")
+            .expect("valid font URL")
+            .expect("configuration present");
+        assert_eq!(default_font.plaque_font, PlaqueFont::default());
+        assert_eq!(
+            serialize_query(&default_font, "v=1&font=stardos-bold").expect("canonical URL"),
+            "v=1"
+        );
+
+        let message = parse_query("v=1&font=comic-sans").expect_err("unknown font must fail");
+        assert!(message.contains("Schrift"), "{message}");
     }
 
     #[test]
@@ -506,6 +547,7 @@ mod tests {
             "1,5",
             "8",
             false,
+            PlaqueFont::DejaVuSerif,
             Some(174),
         )
         .expect("valid raw values");
@@ -528,6 +570,7 @@ mod tests {
             "1",
             "6",
             true,
+            PlaqueFont::default(),
             Some(1),
         )
         .expect_err("empty layers must fail");
@@ -553,6 +596,7 @@ mod tests {
             "1",
             "6",
             true,
+            PlaqueFont::default(),
             Some(999_999),
         )
         .expect_err("unknown material");
@@ -600,6 +644,7 @@ mod tests {
                     "1",
                     "6",
                     true,
+                    PlaqueFont::default(),
                     Some(1),
                 )
                 .is_err(),
@@ -633,6 +678,7 @@ mod tests {
                 "1",
                 "6",
                 true,
+                PlaqueFont::default(),
                 Some(1),
             )
             .is_err()
@@ -666,6 +712,7 @@ mod tests {
             "1,0",
             "6,0",
             true,
+            PlaqueFont::default(),
             None,
         )
         .expect("valid raw defaults");

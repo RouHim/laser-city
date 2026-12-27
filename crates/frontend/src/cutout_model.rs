@@ -47,6 +47,7 @@ pub fn build_cutout_input(input: &ExportInput, canvas: &MmCanvas) -> Result<Cuto
     cutout.width_factor = input.width_factor;
     cutout.frame_width_mm = input.frame_width_mm;
     cutout.city_name = input.city_name.clone();
+    cutout.plaque_font = input.plaque_font;
     for layer_data in &input.response.layers {
         if !input.enabled.contains(&layer_data.layer) {
             continue;
@@ -181,6 +182,7 @@ mod tests {
     use super::*;
     use crate::dto::{BboxDto, LatLonDto, LayerDataDto, MapResponse};
     use laser_city_shared::layer::Layer;
+    use laser_city_shared::plaque_font::PlaqueFont;
 
     fn input(response: MapResponse) -> ExportInput {
         ExportInput {
@@ -197,6 +199,7 @@ mod tests {
             width_factor: 1.0,
             frame_width_mm: 3.0,
             city_name: Some("Berlin".to_string()),
+            plaque_font: PlaqueFont::default(),
             material: None,
         }
     }

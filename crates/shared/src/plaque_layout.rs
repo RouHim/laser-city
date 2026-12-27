@@ -99,7 +99,7 @@ pub(crate) fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>,
     else {
         return Ok(None);
     };
-    if let Some(character) = unsupported_character(name) {
+    if let Some(character) = unsupported_character(name, input.plaque_font) {
         return Ok(omitted(CutoutWarning::CityNameUnsupportedCharacter(
             character,
         )));
@@ -124,8 +124,13 @@ pub(crate) fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>,
         }));
     }
 
-    let mut ink = render_outline_text(name, cap_height_mm, MmPoint { x: 0.0, y: 0.0 })
-        .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
+    let mut ink = render_outline_text(
+        name,
+        cap_height_mm,
+        MmPoint { x: 0.0, y: 0.0 },
+        input.plaque_font,
+    )
+    .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
     let Some((mut min_x, mut min_y, mut max_x, mut max_y)) = ink_bounds(&ink) else {
         return Ok(None);
     };
@@ -142,8 +147,13 @@ pub(crate) fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>,
             }));
         }
         cap_height_mm = shrunk_cap_height_mm;
-        ink = render_outline_text(name, cap_height_mm, MmPoint { x: 0.0, y: 0.0 })
-            .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
+        ink = render_outline_text(
+            name,
+            cap_height_mm,
+            MmPoint { x: 0.0, y: 0.0 },
+            input.plaque_font,
+        )
+        .map_err(|error| GeoError::ExportFailed(error.to_string()))?;
         let Some((new_min_x, new_min_y, new_max_x, new_max_y)) = ink_bounds(&ink) else {
             return Ok(None);
         };

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
 use laser_city_shared::material::{XcsMaterial, m1_material_catalog};
+use laser_city_shared::plaque_font::PlaqueFont;
 use leptos::prelude::*;
 
 use crate::dto::GeocodeResult;
@@ -31,6 +32,7 @@ fn handle_export(
     width_factor_input: RwSignal<String>,
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
+    plaque_font: RwSignal<PlaqueFont>,
     material_id: RwSignal<Option<u32>>,
     format: CutoutExportFormat,
 ) {
@@ -45,6 +47,7 @@ fn handle_export(
         &width_factor_input.get_untracked(),
         &frame_width_input.get_untracked(),
         city_name_enabled.get_untracked(),
+        plaque_font.get_untracked(),
         material_id.get_untracked(),
     )
     .and_then(|input| export::export_cutout(&input, format));
@@ -69,6 +72,7 @@ pub fn ExportCard(
     width_factor_input: RwSignal<String>,
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
+    plaque_font: RwSignal<PlaqueFont>,
     material_id: RwSignal<Option<u32>>,
     preview: ReadSignal<PreviewState>,
 ) -> impl IntoView {
@@ -98,6 +102,7 @@ pub fn ExportCard(
             width_factor_input,
             frame_width_input,
             city_name_enabled,
+            plaque_font,
             material_id,
             CutoutExportFormat::Xcs,
         );
@@ -115,6 +120,7 @@ pub fn ExportCard(
             width_factor_input,
             frame_width_input,
             city_name_enabled,
+            plaque_font,
             material_id,
             CutoutExportFormat::Xs,
         );
@@ -132,6 +138,7 @@ pub fn ExportCard(
             width_factor_input,
             frame_width_input,
             city_name_enabled,
+            plaque_font,
             material_id,
             CutoutExportFormat::Svg,
         );

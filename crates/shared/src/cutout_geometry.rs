@@ -14,6 +14,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::GeoError;
 use crate::mm_canvas::MmPoint;
+use crate::plaque_font::PlaqueFont;
 use crate::plaque_layout::layout_plaque;
 
 /// Integer coordinates use micrometers, so the smallest supported web
@@ -75,6 +76,8 @@ pub struct CutoutInput {
     /// parks). They never touch the frame or the linear webs.
     pub negative_paths: Vec<Vec<MmPoint>>,
     pub city_name: Option<String>,
+    /// Font of the city-name plaque outline text.
+    pub plaque_font: PlaqueFont,
 }
 
 impl CutoutInput {
@@ -88,6 +91,7 @@ impl CutoutInput {
             island_paths: Vec::new(),
             negative_paths: Vec::new(),
             city_name: None,
+            plaque_font: PlaqueFont::default(),
         }
     }
 }
@@ -888,6 +892,9 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
     // Second pass: cut the letter ink out of the plaque. Counters
     // (the enclosed insides of letters like a, o, h) become separate
     // retained islands and are re-connected with thin stencil bridges.
+    // Stencil fonts keep their counters connected by design, so this
+    // pass finds nothing to bridge for them; it stays as a safety net
+    // for fonts with enclosed counters (e.g. DejaVu Serif).
     if let Some(layout) = &plaque
         && !layout.ink.is_empty()
     {
@@ -1368,6 +1375,9 @@ mod tests {
     fn given_name_with_counters_when_building_cutout_then_counters_are_bridged() {
         let mut input = CutoutInput::new(200.0, 100.0);
         input.city_name = Some("Walthamstow".to_string());
+        // Fonts with enclosed counters (unlike the stencil default) need
+        // the second connect pass to keep their counters attached.
+        input.plaque_font = PlaqueFont::DejaVuSerif;
 
         let geometry = build_cutout(&input).expect("counter name layout");
 
@@ -1381,6 +1391,31 @@ mod tests {
         );
         assert_eq!(geometry.retained_polygons.len(), 1);
         assert!(geometry.warnings.is_empty());
+    }
+
+    #[test]
+    fn given_stencil_font_when_building_cutout_then_counters_need_no_bridges() {
+        for font in [
+            PlaqueFont::StardosStencilBold,
+            PlaqueFont::StardosStencilRegular,
+            PlaqueFont::AllertaStencil,
+        ] {
+            // 100x100 mm puts the cap height at 2.8 mm, the small-text
+            // scenario where bridged counters used to tear letters apart.
+            let mut input = CutoutInput::new(100.0, 100.0);
+            input.city_name = Some("Walthamstow".to_string());
+            input.plaque_font = font;
+
+            let geometry = build_cutout(&input).expect("stencil counter name layout");
+
+            assert_eq!(geometry.omitted_components, 0, "{font:?}");
+            assert_eq!(
+                geometry.bridge_count, 0,
+                "stencil counters stay connected by design: {font:?}"
+            );
+            assert_eq!(geometry.retained_polygons.len(), 1, "{font:?}");
+            assert!(geometry.warnings.is_empty(), "{font:?}");
+        }
     }
 
     #[test]
