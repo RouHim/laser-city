@@ -496,10 +496,42 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
         let message = json["error"].as_str().unwrap();
         assert!(message.contains("zu groß"));
+        // The reported size is in ground meters (54.2 km × 44.5 km), not
+        // inflated Web Mercator meters (~89 km × ~73 km at 52.5° N).
+        assert!(
+            message.contains("54.2 km × 44.5 km"),
+            "message reports ground meters: {message}"
+        );
         assert!(message.contains("5 km × 5 km"));
         assert!(message.contains("kleineren Ausschnitt"));
         // The upstream must not be contacted on validation errors:
         assert_eq!(*mock.map_calls.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn given_max_span_bbox_when_fetching_map_then_is_accepted() {
+        let mock = Arc::new(MockUpstream::new());
+        let app = build_router(test_state(mock.clone()));
+        // A true 5 km × 5 km excerpt at 51° N, built exactly like the
+        // frontend does (ground meters via LatLonBbox::around_center).
+        // Web Mercator stretches it to ~7.9 km projected, which must not
+        // trip the 5 km ground-meter limit.
+        let bbox = LatLonBbox::around_center(51.0, 13.0, 5000.0).expect("valid span");
+        let body = format!(
+            r#"{{"bbox": {{"south": {}, "west": {}, "north": {}, "east": {}}}, "layers": ["roads"]}}"#,
+            bbox.south, bbox.west, bbox.north, bbox.east
+        );
+
+        let response = app.oneshot(post_map_request(&body)).await.unwrap();
+        let status = response.status();
+        let response_body = body_string(response).await;
+
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "unexpected response: {response_body}"
+        );
+        assert_eq!(*mock.map_calls.lock().unwrap(), 1);
     }
 
     #[tokio::test]
