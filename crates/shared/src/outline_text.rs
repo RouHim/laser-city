@@ -1,4 +1,4 @@
-//! Outline (contour) text rendering from an embedded TrueType serif font.
+//! Outline (contour) text rendering from an embedded TrueType font.
 //!
 //! Unlike single-stroke fonts, outline fonts describe the *contour* of
 //! each glyph, so the laser cuts around the letter shape and the letter
@@ -6,19 +6,19 @@
 //! light letters on a dark plaque. Counters (the enclosed inside of
 //! letters like `o` or `a`) arrive as holes of the ink polygon; the
 //! caller is responsible for keeping them connected (stencil bridges).
+//! Stencil fonts ([`PlaqueFont::has_stencil_gaps`]) keep their counters
+//! connected by design and produce no holes at all.
 //!
-//! The embedded font is a Latin-1 subset of DejaVu Serif (see
-//! `dejavu_serif_LICENSE.txt` and `THIRD_PARTY_NOTICES.md`), parsed with
-//! `ttf-parser`. Parsing happens on every call: no global state,
-//! wasm-safe.
+//! The embedded fonts are Latin-1 subsets (see `THIRD_PARTY_NOTICES.md`),
+//! parsed with `ttf-parser`. Parsing happens on every call: no global
+//! state, wasm-safe.
 
 use ttf_parser::{Face, OutlineBuilder};
 
 use crate::cutout_geometry::{CutoutPolygon, union_rings};
 use crate::error::GeoError;
 use crate::mm_canvas::MmPoint;
-
-const FONT_DATA: &[u8] = include_bytes!("dejavu_serif_subset.ttf");
+use crate::plaque_font::PlaqueFont;
 
 /// Flatness tolerance for curve flattening in millimeters.
 const FLATTEN_TOLERANCE_MM: f64 = 0.02;
@@ -34,11 +34,12 @@ pub fn render_outline_text(
     text: &str,
     cap_height_mm: f64,
     origin: MmPoint,
+    font: PlaqueFont,
 ) -> Result<Vec<CutoutPolygon>, GeoError> {
     if !cap_height_mm.is_finite() || cap_height_mm <= 0.0 {
         return Err(GeoError::InvalidWidthMm(cap_height_mm));
     }
-    let face = Face::parse(FONT_DATA, 0)
+    let face = Face::parse(font.font_data(), 0)
         .map_err(|error| GeoError::ExportFailed(format!("embedded font is invalid: {error}")))?;
     let cap_height_units = cap_height_units(&face)?;
     let scale = cap_height_mm / cap_height_units;
@@ -67,11 +68,11 @@ pub fn render_outline_text(
     union_rings(&rings)
 }
 
-/// Returns the first character of `text` that the embedded font cannot
+/// Returns the first character of `text` that the given font cannot
 /// render, so callers can omit the text non-fatally instead of failing
 /// the whole export.
-pub fn unsupported_character(text: &str) -> Option<char> {
-    let face = Face::parse(FONT_DATA, 0).ok()?;
+pub fn unsupported_character(text: &str, font: PlaqueFont) -> Option<char> {
+    let face = Face::parse(font.font_data(), 0).ok()?;
     text.chars()
         .find(|character| face.glyph_index(*character).is_none())
 }
@@ -294,8 +295,13 @@ mod tests {
 
     #[test]
     fn given_capital_when_rendering_then_ink_matches_cap_height() {
-        let polygons =
-            render_outline_text("H", 10.0, MmPoint { x: 0.0, y: 0.0 }).expect("capital renders");
+        let polygons = render_outline_text(
+            "H",
+            10.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("capital renders");
 
         assert_eq!(polygons.len(), 1);
         assert!(polygons[0].holes.is_empty());
@@ -311,8 +317,13 @@ mod tests {
 
     #[test]
     fn given_letter_with_counter_when_rendering_then_counter_is_a_hole() {
-        let polygons =
-            render_outline_text("O", 10.0, MmPoint { x: 0.0, y: 0.0 }).expect("O renders");
+        let polygons = render_outline_text(
+            "O",
+            10.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("O renders");
 
         assert_eq!(polygons.len(), 1);
         assert_eq!(
@@ -323,41 +334,104 @@ mod tests {
     }
 
     #[test]
+    fn given_stencil_font_when_rendering_counter_letter_then_counter_stays_connected_by_design() {
+        for font in [
+            PlaqueFont::StardosStencilBold,
+            PlaqueFont::StardosStencilRegular,
+            PlaqueFont::AllertaStencil,
+        ] {
+            // Stencil glyphs split into several solid arc polygons whose
+            // designed gaps keep every counter connected to the outside;
+            // the invariant is that no counter ever becomes a hole (which
+            // would strand a retained island after the ink is cut out).
+            for text in ["O", "o", "e", "A", "B", "8", "g", "a", "d", "Ö"] {
+                let polygons = render_outline_text(text, 10.0, MmPoint { x: 0.0, y: 0.0 }, font)
+                    .expect("stencil glyph renders");
+
+                assert!(!polygons.is_empty(), "{font:?} {text:?}");
+                assert!(
+                    polygons.iter().all(|polygon| polygon.holes.is_empty()),
+                    "stencil counters must not become holes: {font:?} {text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn given_two_letters_when_rendering_then_they_are_separate_polygons() {
-        let polygons = render_outline_text("HI", 10.0, MmPoint { x: 0.0, y: 0.0 })
-            .expect("two letters render");
+        let polygons = render_outline_text(
+            "HI",
+            10.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("two letters render");
 
         assert_eq!(polygons.len(), 2);
     }
 
     #[test]
     fn given_umlauts_when_rendering_then_they_are_supported() {
-        let polygons =
-            render_outline_text("Müller", 8.0, MmPoint { x: 0.0, y: 0.0 }).expect("umlauts render");
+        let polygons = render_outline_text(
+            "Müller",
+            8.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("umlauts render");
 
         assert!(!polygons.is_empty());
     }
 
     #[test]
     fn given_unsupported_character_when_rendering_then_error_names_the_character() {
-        let error = render_outline_text("Łódź", 8.0, MmPoint { x: 0.0, y: 0.0 })
-            .expect_err("Ł is outside the Latin-1 subset");
+        let error = render_outline_text(
+            "Łódź",
+            8.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect_err("Ł is outside the Latin-1 subset");
 
         assert!(error.to_string().contains('Ł'));
     }
 
     #[test]
     fn given_text_when_checking_support_then_first_unsupported_character_is_found() {
-        assert_eq!(unsupported_character("Berlin"), None);
-        assert_eq!(unsupported_character("Müller"), None);
-        assert_eq!(unsupported_character("Łódź"), Some('Ł'));
-        assert_eq!(unsupported_character("Gdańsk"), Some('ń'));
+        assert_eq!(
+            unsupported_character("Berlin", PlaqueFont::DejaVuSerif),
+            None
+        );
+        assert_eq!(
+            unsupported_character("Müller", PlaqueFont::DejaVuSerif),
+            None
+        );
+        assert_eq!(
+            unsupported_character("Łódź", PlaqueFont::DejaVuSerif),
+            Some('Ł')
+        );
+        assert_eq!(
+            unsupported_character("Gdańsk", PlaqueFont::DejaVuSerif),
+            Some('ń')
+        );
     }
 
     #[test]
     fn given_cap_height_when_rendering_then_text_scales_linearly() {
-        let small = render_outline_text("H", 5.0, MmPoint { x: 0.0, y: 0.0 }).expect("small");
-        let large = render_outline_text("H", 10.0, MmPoint { x: 0.0, y: 0.0 }).expect("large");
+        let small = render_outline_text(
+            "H",
+            5.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("small");
+        let large = render_outline_text(
+            "H",
+            10.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("large");
 
         let (_, small_min_y, _, small_max_y) = bounds(&small);
         let (_, large_min_y, _, large_max_y) = bounds(&large);
@@ -371,8 +445,13 @@ mod tests {
 
     #[test]
     fn given_blank_text_when_rendering_then_no_polygons() {
-        let polygons = render_outline_text("   ", 8.0, MmPoint { x: 0.0, y: 0.0 })
-            .expect("spaces render empty");
+        let polygons = render_outline_text(
+            "   ",
+            8.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("spaces render empty");
 
         assert!(polygons.is_empty());
     }
@@ -380,15 +459,25 @@ mod tests {
     #[test]
     fn given_invalid_cap_height_when_rendering_then_input_is_rejected() {
         assert_eq!(
-            render_outline_text("H", 0.0, MmPoint { x: 0.0, y: 0.0 }),
+            render_outline_text(
+                "H",
+                0.0,
+                MmPoint { x: 0.0, y: 0.0 },
+                PlaqueFont::DejaVuSerif
+            ),
             Err(GeoError::InvalidWidthMm(0.0))
         );
     }
 
     #[test]
     fn given_rendered_glyph_when_checking_rings_then_all_rings_are_closed() {
-        let polygons =
-            render_outline_text("B", 10.0, MmPoint { x: 0.0, y: 0.0 }).expect("B renders");
+        let polygons = render_outline_text(
+            "B",
+            10.0,
+            MmPoint { x: 0.0, y: 0.0 },
+            PlaqueFont::DejaVuSerif,
+        )
+        .expect("B renders");
 
         for polygon in &polygons {
             assert_eq!(polygon.outer.first(), polygon.outer.last());
