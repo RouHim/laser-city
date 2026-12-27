@@ -1,3 +1,10 @@
+# [0.6.0](https://github.com/RouHim/laser-city/compare/v0.5.1...v0.6.0) (2026-12-27)
+
+
+### Features
+
+* share map configuration via URL ([#15](https://github.com/RouHim/laser-city/issues/15)) ([b23be70](https://github.com/RouHim/laser-city/commit/b23be70757b4dc4cf062ae4786ece71ee817f2fd))
+
 ## [0.5.1](https://github.com/RouHim/laser-city/compare/v0.5.0...v0.5.1) (2026-12-26)
 
 
