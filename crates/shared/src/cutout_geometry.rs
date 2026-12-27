@@ -1489,7 +1489,7 @@ mod tests {
                 let start = pair[0];
                 let end = pair[1];
                 ((start.x <= x && end.x > x) || (end.x <= x && start.x > x))
-                    .then(|| start.y + (x - start.x) * (end.y - start.y) / (end.x - start.x))
+                    .then_some(start.y + (x - start.x) * (end.y - start.y) / (end.x - start.x))
             })
             .filter(|y| *y > 6.0 && *y < 24.0)
             .collect();
