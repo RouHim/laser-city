@@ -87,7 +87,7 @@ mod tests {
             max_x: 1024.0,
             max_y: 512.0,
         };
-        MmCanvas::new(extent, 128.0).expect("valid canvas")
+        MmCanvas::new(extent, 128.0, 64.0).expect("valid canvas")
     }
 
     #[test]

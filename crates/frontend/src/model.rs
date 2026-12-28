@@ -111,7 +111,7 @@ pub fn plan_preview(
     place: Option<&GeocodeResult>,
     width_raw: &str,
     span_width_raw: &str,
-    span_height_raw: &str,
+    height_raw: &str,
     map_state: &MapState,
     enabled: &HashSet<Layer>,
     width_factor_raw: &str,
@@ -120,16 +120,17 @@ pub fn plan_preview(
     if place.is_none() {
         return PreviewPlan::Immediate(PreviewState::Empty);
     }
-    for parsed in [
-        parse_width_mm(width_raw),
-        parse_span_m(span_width_raw),
-        parse_span_m(span_height_raw),
-        parse_width_factor(width_factor_raw),
-        parse_frame_width_mm(frame_width_raw),
-    ] {
-        if let Err(message) = parsed {
-            return PreviewPlan::Immediate(PreviewState::Error(message));
-        }
+    let validation: Result<(), String> = (|| {
+        let width_mm = parse_width_mm(width_raw)?;
+        let span_width_m = parse_span_m(span_width_raw)?;
+        let height_mm = parse_height_mm(height_raw)?;
+        derive_span_height_m(span_width_m, width_mm, height_mm)?;
+        parse_width_factor(width_factor_raw)?;
+        parse_frame_width_mm(frame_width_raw)?;
+        Ok(())
+    })();
+    if let Err(message) = validation {
+        return PreviewPlan::Immediate(PreviewState::Error(message));
     }
     if enabled.is_empty() {
         return PreviewPlan::Immediate(PreviewState::Error(
@@ -151,6 +152,11 @@ pub enum ExportStatus {
         backing_filename: String,
         warnings: Vec<String>,
     },
+    /// Single-file export (the STL print file).
+    Single {
+        filename: String,
+        warnings: Vec<String>,
+    },
     Error(String),
 }
 
@@ -160,6 +166,7 @@ pub struct ExportInput {
     pub place_name: String,
     pub bbox: BboxDto,
     pub width_mm: f64,
+    pub height_mm: f64,
     pub response: MapResponse,
     pub enabled: HashSet<Layer>,
     pub width_factor: f64,
@@ -227,7 +234,7 @@ pub fn collect_cutout_export_input(
     place: Option<&GeocodeResult>,
     width_raw: &str,
     span_width_raw: &str,
-    span_height_raw: &str,
+    height_raw: &str,
     map_state: &MapState,
     enabled: &HashSet<Layer>,
     width_factor_raw: &str,
@@ -239,7 +246,8 @@ pub fn collect_cutout_export_input(
     let place = place.ok_or_else(|| "Bitte zuerst einen Ort auswählen.".to_string())?;
     let width_mm = parse_width_mm(width_raw)?;
     let span_width_m = parse_span_m(span_width_raw)?;
-    let span_height_m = parse_span_m(span_height_raw)?;
+    let height_mm = parse_height_mm(height_raw)?;
+    let span_height_m = derive_span_height_m(span_width_m, width_mm, height_mm)?;
     let bbox = build_bbox_around(place.lat, place.lon, span_width_m, span_height_m)?;
     if enabled.is_empty() {
         return Err("Bitte mindestens einen Layer aktivieren.".to_string());
@@ -262,6 +270,7 @@ pub fn collect_cutout_export_input(
         place_name: place.display_name.clone(),
         bbox,
         width_mm,
+        height_mm,
         response,
         enabled: enabled.clone(),
         width_factor,
@@ -353,12 +362,17 @@ pub fn default_enabled_layers() -> HashSet<Layer> {
         .collect()
 }
 
-/// Parses the width input (also accepts a German decimal comma) and
-/// validates it as a positive, finite millimeter value.
-pub fn parse_width_mm(input: &str) -> Result<f64, String> {
+/// Smallest and largest supported output dimension in millimeters.
+pub const MIN_OUTPUT_MM: f64 = 100.0;
+pub const MAX_OUTPUT_MM: f64 = 1000.0;
+
+/// Parses an output dimension (width or height) in millimeters; also
+/// accepts a German decimal comma. `label` names the dimension in the
+/// empty-input message, `short_label` in the range messages.
+fn parse_output_mm(input: &str, label: &str, short_label: &str) -> Result<f64, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err("Bitte eine Ausgabebreite in mm eingeben.".to_string());
+        return Err(format!("Bitte eine {label} in mm eingeben."));
     }
     let normalized = trimmed.replace(',', ".");
     let value: f64 = normalized
@@ -366,10 +380,29 @@ pub fn parse_width_mm(input: &str) -> Result<f64, String> {
         .map_err(|_| format!("„{trimmed}“ ist keine gültige Zahl. Bitte z. B. 200 eingeben."))?;
     if !value.is_finite() || value <= 0.0 {
         return Err(format!(
-            "Breite {trimmed} mm ist ungültig: bitte eine positive Zahl eingeben."
+            "{short_label} {trimmed} mm ist ungültig: bitte eine positive Zahl eingeben."
+        ));
+    }
+    if value < MIN_OUTPUT_MM || value > MAX_OUTPUT_MM {
+        return Err(format!(
+            "{short_label} {trimmed} mm ist ungültig: bitte einen Wert zwischen {} und {} mm eingeben.",
+            format_de_number(MIN_OUTPUT_MM),
+            format_de_number(MAX_OUTPUT_MM)
         ));
     }
     Ok(value)
+}
+
+/// Parses the output width input and validates it against the
+/// supported physical range.
+pub fn parse_width_mm(input: &str) -> Result<f64, String> {
+    parse_output_mm(input, "Ausgabebreite", "Breite")
+}
+
+/// Parses the output height input and validates it against the
+/// supported physical range.
+pub fn parse_height_mm(input: &str) -> Result<f64, String> {
+    parse_output_mm(input, "Ausgabehöhe", "Höhe")
 }
 
 /// Maximum excerpt size per side in meters. The backend rejects larger
@@ -401,6 +434,28 @@ pub fn parse_span_m(input: &str) -> Result<f64, String> {
         ));
     }
     Ok(value)
+}
+
+/// Derives the excerpt height in meters from the output aspect ratio.
+/// The excerpt always covers the ground area that fills the requested
+/// output dimensions, so the map is never stretched or cropped.
+pub fn derive_span_height_m(
+    span_width_m: f64,
+    width_mm: f64,
+    height_mm: f64,
+) -> Result<f64, String> {
+    let span_height_m = span_width_m * height_mm / width_mm;
+    if !span_height_m.is_finite() || span_height_m <= 0.0 {
+        return Err("Der Ausschnitt ist ungültig: bitte das Ausgabeformat anpassen.".to_string());
+    }
+    if span_height_m > MAX_SPAN_M {
+        return Err(format!(
+            "Der Ausschnitt wäre {} m hoch (maximal {} m pro Seite): bitte die Ausgabehöhe verringern oder die Ausschnitt-Breite verkleinern.",
+            format_de_number(span_height_m.round()),
+            MAX_SPAN_M as i64
+        ));
+    }
+    Ok(span_height_m)
 }
 
 /// Builds the map excerpt around the center of the chosen place.
@@ -467,11 +522,11 @@ pub fn geo_error_message(error: &GeoError) -> String {
     }
 }
 
-/// Builds the mm canvas from bounding box and desired width.
-pub fn build_canvas(bbox: &BboxDto, width_mm: f64) -> Result<MmCanvas, String> {
+/// Builds the mm canvas from bounding box and desired output size.
+pub fn build_canvas(bbox: &BboxDto, width_mm: f64, height_mm: f64) -> Result<MmCanvas, String> {
     let validated = LatLonBbox::new(bbox.south, bbox.west, bbox.north, bbox.east)
         .map_err(|e| geo_error_message(&e))?;
-    MmCanvas::new(validated.to_extent(), width_mm).map_err(|e| geo_error_message(&e))
+    MmCanvas::new(validated.to_extent(), width_mm, height_mm).map_err(|e| geo_error_message(&e))
 }
 
 /// Converts the API response into projected layer paths.
@@ -630,6 +685,46 @@ mod tests {
     }
 
     #[test]
+    fn given_out_of_range_input_when_parsing_output_size_then_actionable_error() {
+        for parse in [parse_width_mm, parse_height_mm] {
+            assert!(parse("50").is_err(), "below minimum must error");
+            assert!(parse("1500").is_err(), "above maximum must error");
+            let message = parse("1500").expect_err("out of range");
+            assert!(message.contains("zwischen 100 und 1000"), "{message}");
+        }
+    }
+
+    #[test]
+    fn given_valid_input_when_parsing_height_then_returns_value() {
+        assert_eq!(parse_height_mm("200").expect("valid"), 200.0);
+        assert_eq!(parse_height_mm("150,5").expect("comma"), 150.5);
+        assert!(parse_height_mm("").is_err());
+        assert!(parse_height_mm("abc").is_err());
+        let message = parse_height_mm("0").expect_err("error");
+        assert!(message.contains("Höhe"), "{message}");
+    }
+
+    #[test]
+    fn given_output_aspect_when_deriving_span_height_then_scales_with_aspect() {
+        assert_eq!(
+            derive_span_height_m(2000.0, 200.0, 100.0).expect("valid"),
+            1000.0
+        );
+        assert_eq!(
+            derive_span_height_m(2000.0, 200.0, 200.0).expect("square"),
+            2000.0
+        );
+    }
+
+    #[test]
+    fn given_too_tall_aspect_when_deriving_span_height_then_actionable_error() {
+        let message = derive_span_height_m(5000.0, 100.0, 1000.0).expect_err("too tall");
+
+        assert!(message.contains("5000"), "{message}");
+        assert!(message.contains("Ausgabehöhe"), "{message}");
+    }
+
+    #[test]
     fn given_invalid_input_when_parsing_width_then_actionable_error() {
         assert!(parse_width_mm("").is_err());
         assert!(parse_width_mm("abc").is_err());
@@ -693,11 +788,11 @@ mod tests {
     }
 
     #[test]
-    fn given_valid_bbox_and_width_when_building_canvas_then_dimensions_match() {
-        let canvas = build_canvas(&sample_bbox(), 200.0).expect("valid canvas");
+    fn given_valid_bbox_and_size_when_building_canvas_then_dimensions_match() {
+        let canvas = build_canvas(&sample_bbox(), 200.0, 100.0).expect("valid canvas");
 
         assert_eq!(canvas.width_mm(), 200.0);
-        assert!(canvas.height_mm() > 0.0);
+        assert_eq!(canvas.height_mm(), 100.0);
     }
 
     #[test]
@@ -709,7 +804,7 @@ mod tests {
             east: 14.0,
         };
 
-        assert!(build_canvas(&inverted, 200.0).is_err());
+        assert!(build_canvas(&inverted, 200.0, 100.0).is_err());
     }
 
     #[test]
@@ -819,7 +914,7 @@ mod tests {
             Some(&place),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
             "1",
@@ -832,6 +927,8 @@ mod tests {
 
         assert_eq!(input.width_factor, 1.0);
         assert_eq!(input.frame_width_mm, 3.5);
+        assert_eq!(input.width_mm, 200.0);
+        assert_eq!(input.height_mm, 200.0);
         assert_eq!(input.city_name.as_deref(), Some("Berlin"));
         assert_eq!(input.material.expect("material").id, 1);
         assert_eq!(input.response.layers.len(), 2);
@@ -843,7 +940,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
             "1",
@@ -864,7 +961,7 @@ mod tests {
             None,
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Idle,
             &default_enabled_layers(),
             "1",
@@ -886,7 +983,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Loading,
             &default_enabled_layers(),
             "1",
@@ -905,7 +1002,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &HashSet::new(),
             "1",
@@ -929,7 +1026,7 @@ mod tests {
             Some(&place),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &default_enabled_layers(),
             "0,2",
@@ -1012,7 +1109,7 @@ mod tests {
             None,
             "abc",
             "2000",
-            "2000",
+            "200",
             &MapState::Idle,
             &roads_enabled(),
             "1",
@@ -1034,7 +1131,7 @@ mod tests {
                 Some(&sample_place()),
                 "abc",
                 "2000",
-                "2000",
+                "200",
                 &map_state,
                 &roads_enabled(),
                 "1",
@@ -1049,13 +1146,18 @@ mod tests {
     }
 
     #[test]
-    fn given_invalid_span_when_planning_preview_then_error() {
-        for (span_width, span_height) in [("0", "2000"), ("2000", "-5"), ("abc", "2000")] {
+    fn given_invalid_span_or_height_when_planning_preview_then_error() {
+        for (span_width, height) in [
+            ("0", "200"),
+            ("2000", "-5"),
+            ("abc", "200"),
+            ("5000", "1000"),
+        ] {
             let plan = plan_preview(
                 Some(&sample_place()),
                 "200",
                 span_width,
-                span_height,
+                height,
                 &MapState::Ready(sample_response()),
                 &roads_enabled(),
                 "1",
@@ -1064,7 +1166,7 @@ mod tests {
 
             assert!(
                 matches!(plan, PreviewPlan::Immediate(PreviewState::Error(_))),
-                "span {span_width}x{span_height} must error, got {plan:?}"
+                "span {span_width} height {height} must error, got {plan:?}"
             );
         }
     }
@@ -1097,7 +1199,7 @@ mod tests {
             Some(&sample_place()),
             "abc",
             "abc",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &HashSet::new(),
             "3",
@@ -1116,7 +1218,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Loading,
             &HashSet::new(),
             "1",
@@ -1138,7 +1240,7 @@ mod tests {
                 Some(&sample_place()),
                 "200",
                 "2000",
-                "2000",
+                "200",
                 &map_state,
                 &roads_enabled(),
                 "1",
@@ -1155,7 +1257,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Error("Kartendienst nicht erreichbar".to_string()),
             &roads_enabled(),
             "1",
@@ -1176,7 +1278,7 @@ mod tests {
             Some(&sample_place()),
             "200",
             "2000",
-            "2000",
+            "200",
             &MapState::Ready(sample_response()),
             &roads_enabled(),
             "0,25",

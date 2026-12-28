@@ -559,7 +559,7 @@ mod tests {
             max_x: 1024.0,
             max_y: 512.0,
         };
-        MmCanvas::new(extent, 128.0).expect("valid canvas")
+        MmCanvas::new(extent, 128.0, 64.0).expect("valid canvas")
     }
 
     fn sample_options() -> XcsOptions {
@@ -649,7 +649,7 @@ mod tests {
             max_x: 1000.0,
             max_y: 500.0,
         };
-        let canvas = MmCanvas::new(extent, 100.0).expect("valid canvas");
+        let canvas = MmCanvas::new(extent, 100.0, 50.0).expect("valid canvas");
         let layers = vec![LayerPaths {
             style: LayerStyle::defaults(Layer::Roads),
             paths: vec![vec![

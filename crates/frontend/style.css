@@ -349,6 +349,17 @@ input:focus-visible {
   font-weight: 600;
 }
 
+/* Optional visible label of a NumberField (output width/height rows). */
+.field-label {
+  flex: 0 0 auto;
+  min-width: 48px;
+}
+
+/* Preset rows that may wrap on narrow columns (frame sizes). */
+.segmented.wrap {
+  flex-wrap: wrap;
+}
+
 /* Layer and checkbox rows: macOS system settings feel
    (round hover rows without hard separators). */
 .layer-list {

@@ -23,15 +23,16 @@ Every export contains two independent documents: a top sheet (default 3 mm linde
 ## Features
 
 - Search any place worldwide
-- Square map excerpt around the place center, 1000 to 5000 m per side
+- Rectangular map excerpt around the place center, 1000 to 5000 m wide; the excerpt height follows the selected output format
 - Five toggleable layers: roads, water, buildings, parks, railways
 - Adjustable 2–10 mm cut frame (3 mm default), with no hatch or frame engraving
 - Physical webs with adjustable 0.8–2.0 mm width (1.2 mm default)
 - Optional city name only, centered in the lower frame
 - Live preview with bridge, omitted-component and city-name warnings
 - Pair export as .xcs, .xs (xTool Studio 1.7+) or SVG, with distinct top/backing filenames
+- STL export of the top sheet for 3D printing (binary STL in mm, extruded to the selected top-material thickness; the picture frame's backing board provides the contrast)
 - Top-material picker with the xTool M1 catalog and fixed corrugated-cardboard backing
-- Output width 100 to 300 mm
+- Output size 100 to 1000 mm in width and height, with common picture-frame presets (300×200, 400×300, 500×400, 700×500 mm)
 - German UI, light and dark mode
 
 ## Run the application

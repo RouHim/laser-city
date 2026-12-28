@@ -26,7 +26,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Fixture area: Berlin near Alexanderplatz, 100 mm output width.
     let bbox = LatLonBbox::new(52.5200, 13.4040, 52.5210, 13.4050)?;
-    let canvas = MmCanvas::new(bbox.to_extent(), 100.0)?;
+    let extent = bbox.to_extent();
+    let height_mm = 100.0 * extent.height_m() / extent.width_m();
+    let canvas = MmCanvas::new(extent, 100.0, height_mm)?;
 
     let response = OverpassResponse::parse(FIXTURE)?;
     let paths: Vec<Vec<ProjectedPoint>> = response
