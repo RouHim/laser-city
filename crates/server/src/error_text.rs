@@ -26,6 +26,9 @@ pub(crate) fn geo_error_message(error: &GeoError) -> String {
         GeoError::InvalidWidthMm(width) => {
             format!("Breite {width} mm ist ungültig: bitte eine positive Zahl eingeben.")
         }
+        GeoError::InvalidHeightMm(height) => {
+            format!("Höhe {height} mm ist ungültig: bitte eine positive Zahl eingeben.")
+        }
         GeoError::InvalidWidthRangeMm {
             value,
             minimum,
@@ -81,6 +84,7 @@ mod tests {
             (GeoError::LatitudeOutOfRange(89.0), "Breitengrad"),
             (GeoError::InvalidBoundingBox, "Kartenausschnitt"),
             (GeoError::InvalidWidthMm(0.0), "Breite"),
+            (GeoError::InvalidHeightMm(0.0), "Höhe"),
             (
                 GeoError::InvalidWidthRangeMm {
                     value: 0.5,
@@ -110,6 +114,7 @@ mod tests {
             GeoError::LatitudeOutOfRange(89.0),
             GeoError::InvalidBoundingBox,
             GeoError::InvalidWidthMm(0.0),
+            GeoError::InvalidHeightMm(0.0),
             GeoError::InvalidWidthRangeMm {
                 value: 0.5,
                 minimum: 0.8,

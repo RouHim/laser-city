@@ -48,6 +48,11 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
         return Err("Bitte mindestens einen Layer aktivieren.".to_string());
     }
     let _ = crate::model::resolve_material(Some(config.material_id))?;
+    // The derived excerpt height is validated for every config, with or
+    // without a place: a place-less shared URL must not canonicalize an
+    // impossible aspect either.
+    let span_height_m =
+        crate::model::derive_span_height_m(config.span_width_m, config.width_mm, config.height_mm)?;
     if let Some(place) = &config.place {
         if place.display_name.trim().is_empty() {
             return Err("Der Ortsname in der geteilten URL darf nicht leer sein.".to_string());
@@ -58,11 +63,6 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
                 place.lon
             ));
         }
-        let span_height_m = crate::model::derive_span_height_m(
-            config.span_width_m,
-            config.width_mm,
-            config.height_mm,
-        )?;
         let _ = crate::model::build_bbox_around(
             place.lat,
             place.lon,
@@ -128,6 +128,7 @@ fn is_config_key(key: &str) -> bool {
             | "lon"
             | "name"
             | "span_width"
+            | "span_height"
             | "width_mm"
             | "height_mm"
             | "layers"
@@ -170,6 +171,12 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
             "name" => name = Some(value.into_owned()),
             "span_width" => {
                 config.span_width_m = crate::model::parse_span_m(value.as_ref())?;
+            }
+            "span_height" => {
+                return Err(
+                    "Der Parameter „span_height“ der geteilten URL wird nicht mehr unterstützt: die Ausschnitt-Höhe ergibt sich aus „width_mm“ und „height_mm“."
+                        .to_string(),
+                );
             }
             "width_mm" => config.width_mm = crate::model::parse_width_mm(value.as_ref())?,
             "height_mm" => config.height_mm = crate::model::parse_height_mm(value.as_ref())?,
@@ -491,6 +498,27 @@ mod tests {
         let message = parse_query("v=1&span_width=2500").expect_err("unsupported URL must fail");
 
         assert!(message.contains("Version"), "{message}");
+    }
+
+    #[test]
+    fn given_removed_span_height_param_when_parsing_then_rejects_and_drops_it() {
+        let message = parse_query("v=2&span_height=1800").expect_err("removed param must fail");
+
+        assert!(message.contains("span_height"), "{message}");
+        // The canonical URL must not preserve the removed parameter.
+        assert_eq!(
+            serialize_query(&default_config(), "v=2&span_height=1800").expect("valid config"),
+            "v=2"
+        );
+    }
+
+    #[test]
+    fn given_place_less_config_with_impossible_aspect_when_parsing_then_rejects_derived_height() {
+        // Derived excerpt height: 5000 m * 1000 mm / 100 mm = 50000 m.
+        let message = parse_query("v=2&span_width=5000&width_mm=100&height_mm=1000")
+            .expect_err("derived height above the maximum must fail");
+
+        assert!(message.contains("5000"), "{message}");
     }
 
     #[test]

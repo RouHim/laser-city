@@ -14,9 +14,18 @@ use crate::cutout_geometry::{CutoutGeometry, CutoutPolygon};
 use crate::error::GeoError;
 use crate::mm_canvas::MmPoint;
 
+/// Tolerance for equality and degeneracy tests; far below the micron
+/// grid (GRID_MM), so quantized-distinct points never compare equal.
 const AREA_EPSILON: f64 = 1e-9;
+/// earcut reports its own triangulation deviation; above this the cap
+/// triangulation cannot be trusted.
 const MAX_TRIANGULATION_DEVIATION: f64 = 1e-9;
+/// Relative tolerance between the cap triangles' total area and the
+/// ring area; catches dropped or duplicated cap triangles.
 const MAX_MESH_AREA_DEVIATION: f64 = 1e-4;
+/// Memory safety cap for the wasm build (~200 MB of f32 vertex data at
+/// 4M triangles, far beyond any real map); exceeding it is an error,
+/// not a silently truncated export.
 const MAX_PRINT_TRIANGLES: usize = 4_000_000;
 /// Model coordinates are quantized to this grid (micrometers, like the
 /// SVG/XCS writers). The grid is coarser than the f32 epsilon at the
@@ -53,6 +62,23 @@ fn signed_area(ring: &[[f64; 2]]) -> f64 {
 /// vertices for the same point.
 fn quantize(value: f64) -> f64 {
     (value / GRID_MM).round() * GRID_MM + 0.0
+}
+
+/// Bit-exact vertex key for edge pairing.
+type VertexKey = (u64, u64, u64);
+
+/// Returns the bit-exact key of a vertex. Negative zero is normalized
+/// so equivalent coordinates share a key (quantize already normalizes
+/// -0.0; this also covers hand-built meshes in tests).
+fn vertex_key(vertex: [f64; 3]) -> VertexKey {
+    let bits = |value: f64| {
+        if value == 0.0 {
+            0.0f64.to_bits()
+        } else {
+            value.to_bits()
+        }
+    };
+    (bits(vertex[0]), bits(vertex[1]), bits(vertex[2]))
 }
 
 /// Transforms canvas points (y down) into model plane points (y up),
@@ -163,8 +189,13 @@ fn validate_cap_area(
     Ok(())
 }
 
-fn extrude_polygon(
-    mesh: &mut PrintMesh,
+/// Triangulates one retained polygon and pushes its top cap (z =
+/// `thickness_mm`) into `top` and its bottom cap (z = 0) into `bottom`.
+/// Walls are emitted later from the repaired cap boundary, see
+/// [`emit_walls`].
+fn extrude_caps(
+    top: &mut PrintMesh,
+    bottom: &mut PrintMesh,
     polygon: &CutoutPolygon,
     height_mm: f64,
     thickness_mm: f64,
@@ -204,58 +235,29 @@ fn extrude_polygon(
         Ok([point[0], point[1], z])
     };
 
-    let top_start = mesh.triangles.len();
+    let top_start = top.triangles.len();
     for triangle in indices.as_chunks::<3>().0 {
         push_oriented(
-            mesh,
+            top,
             vertex(triangle[0], thickness_mm)?,
             vertex(triangle[1], thickness_mm)?,
             vertex(triangle[2], thickness_mm)?,
             [0.0, 0.0, 1.0],
         )?;
     }
-    validate_cap_area(mesh, top_start, expected_area)?;
+    validate_cap_area(top, top_start, expected_area)?;
 
-    let bottom_start = mesh.triangles.len();
+    let bottom_start = bottom.triangles.len();
     for triangle in indices.as_chunks::<3>().0 {
         push_oriented(
-            mesh,
+            bottom,
             vertex(triangle[0], 0.0)?,
             vertex(triangle[1], 0.0)?,
             vertex(triangle[2], 0.0)?,
             [0.0, 0.0, -1.0],
         )?;
     }
-    validate_cap_area(mesh, bottom_start, expected_area)?;
-
-    // Walls follow the cap triangulation's boundary edges (edges used by
-    // exactly one cap triangle), not the input rings: whatever earcut
-    // does internally (skipped collinear points, hole bridges), caps and
-    // walls then share the exact same edges and the mesh is watertight
-    // by construction.
-    let mut edge_use: HashMap<(usize, usize), usize> = HashMap::new();
-    for triangle in indices.as_chunks::<3>().0 {
-        for (a, b) in [
-            (triangle[0], triangle[1]),
-            (triangle[1], triangle[2]),
-            (triangle[2], triangle[0]),
-        ] {
-            let key = if a <= b { (a, b) } else { (b, a) };
-            *edge_use.entry(key).or_insert(0) += 1;
-        }
-    }
-    for triangle in indices.as_chunks::<3>().0 {
-        for (a, b, opposite) in [
-            (triangle[0], triangle[1], triangle[2]),
-            (triangle[1], triangle[2], triangle[0]),
-            (triangle[2], triangle[0], triangle[1]),
-        ] {
-            let key = if a <= b { (a, b) } else { (b, a) };
-            if edge_use.get(&key) == Some(&1) {
-                emit_wall(mesh, points[a], points[b], points[opposite], thickness_mm)?;
-            }
-        }
-    }
+    validate_cap_area(bottom, bottom_start, expected_area)?;
     Ok(())
 }
 
@@ -287,6 +289,51 @@ fn emit_wall(
     let b_top = [pb[0], pb[1], thickness_mm];
     push_oriented(mesh, a_bottom, b_bottom, a_top, normal)?;
     push_oriented(mesh, b_bottom, b_top, a_top, normal)?;
+    Ok(())
+}
+
+/// Emits the wall quads along the boundary edges of the repaired top
+/// cap (edges used by exactly one cap triangle). Because the cap is
+/// already repaired, no cap edge has an interior vertex, so wall and
+/// cap edges pair exactly. Emitting walls before the repair would put
+/// walls on edges that only look like boundary because a T-junction
+/// hides the second cap triangle.
+fn emit_walls(
+    mesh: &mut PrintMesh,
+    top_cap: &PrintMesh,
+    thickness_mm: f64,
+) -> Result<(), GeoError> {
+    let mut edge_use: HashMap<(VertexKey, VertexKey), usize> = HashMap::new();
+    for triangle in &top_cap.triangles {
+        for (a, b) in [
+            (triangle[0], triangle[1]),
+            (triangle[1], triangle[2]),
+            (triangle[2], triangle[0]),
+        ] {
+            let (a, b) = (vertex_key(a), vertex_key(b));
+            let key = if a <= b { (a, b) } else { (b, a) };
+            *edge_use.entry(key).or_insert(0) += 1;
+        }
+    }
+    for triangle in &top_cap.triangles {
+        for (a, b, opposite) in [
+            (triangle[0], triangle[1], triangle[2]),
+            (triangle[1], triangle[2], triangle[0]),
+            (triangle[2], triangle[0], triangle[1]),
+        ] {
+            let (ka, kb) = (vertex_key(a), vertex_key(b));
+            let key = if ka <= kb { (ka, kb) } else { (kb, ka) };
+            if edge_use.get(&key) == Some(&1) {
+                emit_wall(
+                    mesh,
+                    [a[0], a[1]],
+                    [b[0], b[1]],
+                    [opposite[0], opposite[1]],
+                    thickness_mm,
+                )?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -342,6 +389,7 @@ fn find_interior_vertex(
                 continue;
             }
             let t = (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len_sq;
+            // Strictly inside the segment: exclude the endpoints.
             if t <= 1e-9 || t >= 1.0 - 1e-9 {
                 continue;
             }
@@ -362,8 +410,14 @@ fn find_interior_vertex(
 /// pairing. Vertices never change, only triangle connectivity, so the
 /// volume is preserved.
 fn repair_t_junctions(mesh: &mut PrintMesh) {
+    /// Spatial-grid cell size for the vertex lookup; half-cell steps
+    /// along each edge keep the candidate sets small.
     const CELL_MM: f64 = 0.5;
+    /// Coordinates are micron-quantized, so "on the edge" is exact;
+    /// this only guards float noise in the distance computation.
     const EPS_MM: f64 = 1e-9;
+    /// Split budget; exhaustion leaves triangles untouched and the
+    /// watertightness gate in build_print_mesh turns it into an error.
     const MAX_SPLITS: usize = 1_000_000;
 
     let mut verts: Vec<[f64; 3]> = Vec::new();
@@ -418,6 +472,34 @@ fn repair_t_junctions(mesh: &mut PrintMesh) {
     mesh.triangles = out;
 }
 
+/// Fails unless every edge is shared by exactly two triangles with
+/// bit-identical vertices — the same criterion slicers apply when they
+/// report a mesh as not manifold. Runs as a final gate so no silent
+/// degradation inside the builder (dropped degenerate triangles,
+/// skipped walls, exhausted repair budget) can hand the user a broken
+/// STL.
+fn validate_watertight(mesh: &PrintMesh) -> Result<(), GeoError> {
+    let mut edges: HashMap<(VertexKey, VertexKey), usize> = HashMap::new();
+    for triangle in &mesh.triangles {
+        for (a, b) in [
+            (triangle[0], triangle[1]),
+            (triangle[1], triangle[2]),
+            (triangle[2], triangle[0]),
+        ] {
+            let (a, b) = (vertex_key(a), vertex_key(b));
+            let key = if a <= b { (a, b) } else { (b, a) };
+            *edges.entry(key).or_insert(0) += 1;
+        }
+    }
+    let open = edges.values().filter(|count| **count != 2).count();
+    if open > 0 {
+        return Err(GeoError::ExportFailed(format!(
+            "print mesh is not watertight: {open} edges are not shared by exactly two triangles"
+        )));
+    }
+    Ok(())
+}
+
 /// Builds the watertight print mesh of the retained top sheet polygons
 /// extruded to `thickness_mm`.
 pub fn build_print_mesh(
@@ -429,16 +511,31 @@ pub fn build_print_mesh(
             "print thickness {thickness_mm} mm is not positive and finite"
         )));
     }
-    let mut mesh = PrintMesh::default();
+    let mut top = PrintMesh::default();
+    let mut bottom = PrintMesh::default();
     for polygon in &geometry.retained_polygons {
-        extrude_polygon(&mut mesh, polygon, geometry.height_mm, thickness_mm)?;
+        extrude_caps(
+            &mut top,
+            &mut bottom,
+            polygon,
+            geometry.height_mm,
+            thickness_mm,
+        )?;
     }
-    repair_t_junctions(&mut mesh);
-    if mesh.triangles.is_empty() {
+    if top.triangles.is_empty() {
         return Err(GeoError::ExportFailed(
             "print mesh has no retained polygons".to_string(),
         ));
     }
+    // Repair the caps first, then derive the walls from the repaired
+    // boundary: caps and walls share exact edges by construction.
+    repair_t_junctions(&mut top);
+    repair_t_junctions(&mut bottom);
+    let mut mesh = PrintMesh::default();
+    emit_walls(&mut mesh, &top, thickness_mm)?;
+    mesh.triangles.extend_from_slice(&top.triangles);
+    mesh.triangles.extend_from_slice(&bottom.triangles);
+    validate_watertight(&mesh)?;
     Ok(mesh)
 }
 
@@ -477,20 +574,6 @@ mod tests {
             omitted_components: 0,
             bridge_count: 0,
         }
-    }
-
-    type VertexKey = (u64, u64, u64);
-
-    fn vertex_key(vertex: [f64; 3]) -> VertexKey {
-        // Normalize negative zero so equivalent coordinates share a key.
-        let bits = |value: f64| {
-            if value == 0.0 {
-                0.0f64.to_bits()
-            } else {
-                value.to_bits()
-            }
-        };
-        (bits(vertex[0]), bits(vertex[1]), bits(vertex[2]))
     }
 
     fn assert_watertight(mesh: &PrintMesh) {
@@ -763,12 +846,28 @@ mod tests {
         };
         let volume_before = signed_volume(&mesh);
 
+        // The final gate must catch the T-junction before the repair.
+        assert!(validate_watertight(&mesh).is_err());
+
         repair_t_junctions(&mut mesh);
 
         assert_watertight(&mesh);
         assert_no_t_junctions(&mesh);
+        assert!(validate_watertight(&mesh).is_ok());
         assert!((signed_volume(&mesh) - volume_before).abs() < 1e-9);
         assert!(mesh.triangles.len() > 10, "repair must split triangles");
+    }
+
+    #[test]
+    fn given_open_mesh_when_validating_watertight_then_error() {
+        // A single triangle has three edges used only once.
+        let mesh = PrintMesh {
+            triangles: vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]],
+        };
+
+        let error = validate_watertight(&mesh).expect_err("open mesh must fail");
+
+        assert!(error.to_string().contains("not watertight"));
     }
 
     #[test]

@@ -495,6 +495,9 @@ pub fn geo_error_message(error: &GeoError) -> String {
         GeoError::InvalidWidthMm(width) => {
             format!("Breite {width} mm ist ungültig: bitte eine positive Zahl eingeben.")
         }
+        GeoError::InvalidHeightMm(height) => {
+            format!("Höhe {height} mm ist ungültig: bitte eine positive Zahl eingeben.")
+        }
         GeoError::InvalidWidthRangeMm {
             value,
             minimum,
@@ -758,6 +761,7 @@ mod tests {
     fn given_geo_error_when_translating_then_german_actionable_message() {
         assert!(geo_error_message(&GeoError::NoLayersSelected).contains("mindestens einen Layer"));
         assert!(geo_error_message(&GeoError::InvalidWidthMm(0.0)).contains("positive Zahl"));
+        assert!(geo_error_message(&GeoError::InvalidHeightMm(0.0)).contains("Höhe 0 mm"));
         assert!(
             geo_error_message(&GeoError::InvalidWidthRangeMm {
                 value: 0.5,

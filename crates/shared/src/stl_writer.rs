@@ -38,6 +38,7 @@ fn triangle_normal(triangle: &Triangle) -> [f64; 3] {
         ab[0] * ac[1] - ab[1] * ac[0],
     ];
     let length = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
+    // Degenerate triangle: emit a zero normal instead of dividing by ~0.
     if length <= 1e-12 {
         [0.0, 0.0, 0.0]
     } else {

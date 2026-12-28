@@ -36,7 +36,7 @@ impl MmCanvas {
             return Err(GeoError::InvalidWidthMm(width_mm));
         }
         if !height_mm.is_finite() || height_mm <= 0.0 {
-            return Err(GeoError::InvalidWidthMm(height_mm));
+            return Err(GeoError::InvalidHeightMm(height_mm));
         }
         if extent.width_m() <= 0.0 || extent.height_m() <= 0.0 {
             return Err(GeoError::InvalidBoundingBox);
@@ -175,9 +175,21 @@ mod tests {
         expect_invalid_width(MmCanvas::new(sample_extent(), -5.0, 64.0), -5.0);
     }
 
+    fn expect_invalid_height(result: Result<MmCanvas, GeoError>, expected: f64) {
+        match result {
+            Err(GeoError::InvalidHeightMm(height)) => assert_close(height, expected),
+            other => panic!("expected InvalidHeightMm({expected}), got {other:?}"),
+        }
+    }
+
     #[test]
     fn given_zero_height_when_building_canvas_then_returns_error() {
-        expect_invalid_width(MmCanvas::new(sample_extent(), 128.0, 0.0), 0.0);
+        expect_invalid_height(MmCanvas::new(sample_extent(), 128.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn given_negative_height_when_building_canvas_then_returns_error() {
+        expect_invalid_height(MmCanvas::new(sample_extent(), 128.0, -5.0), -5.0);
     }
 
     #[test]
