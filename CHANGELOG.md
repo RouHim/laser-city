@@ -1,3 +1,20 @@
+# [1.0.0](https://github.com/RouHim/laser-city/compare/v0.8.0...v1.0.0) (2026-12-28)
+
+
+* feat(export)!: STL export for 3D printing with selectable output size ([#20](https://github.com/RouHim/laser-city/issues/20)) ([44e87fd](https://github.com/RouHim/laser-city/commit/44e87fddb819ee467364557699484d67f34c5699))
+
+
+### BREAKING CHANGES
+
+* the share-URL schema is now v=2 (span_width, width_mm, height_mm); the old span_height parameter is removed and v=1 URLs are rejected with a German error. Previously shared links stop working and must be re-shared.
+
+* fix(export): address code-review findings for the STL export
+
+- report an invalid output height as InvalidHeightMm instead of InvalidWidthMm (new shared variant plus German mappings in frontend and server)
+- derive walls from the repaired cap boundary and gate the export on a final watertightness check: T-junctions made interior cap edges look like boundary, emitting spurious walls and non-manifold edges (four incident triangles) for plaque geometry
+- validate the derived excerpt height for place-less URL configs and reject the removed span_height parameter instead of silently preserving it
+- repair the impeccable surface briefs (duplicated frontmatter, restored deleted sections)
+
 # [0.8.0](https://github.com/RouHim/laser-city/compare/v0.7.0...v0.8.0) (2026-12-27)
 
 
