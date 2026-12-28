@@ -10,6 +10,12 @@
 # orientation, dimensions).
 #
 # Run: scripts/verify-stl.sh
+#
+# Manual pre-release gate: not wired into CI (the CI image has no
+# OrcaSlicer, and installing the AppImage per run would be fragile).
+# Run it before shipping changes to the print export; the in-code
+# watertightness gate in print_mesh.rs covers the same bug class in
+# `cargo test`.
 set -e
 cd "$(dirname "$0")/.."
 

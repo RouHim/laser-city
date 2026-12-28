@@ -61,4 +61,8 @@ docker build --file Containerfile --platform linux/amd64 --tag laser-city:ci .
 ```
 
 Code, docs and tests are English; UI copy and user-facing error messages are
-German. See `AGENTS.md` for the UI workflow and tool diagnosis rules.
+German. `GeoError::ExportFailed` reasons are the one exception: English
+diagnostics rendered after the German "Export fehlgeschlagen:" prefix (the
+server's no-leak test in `crates/server/src/error_text.rs` deliberately
+excludes that variant). See `AGENTS.md` for the UI workflow and tool
+diagnosis rules.
