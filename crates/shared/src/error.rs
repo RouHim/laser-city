@@ -11,6 +11,8 @@ pub enum GeoError {
     InvalidBoundingBox,
     /// The requested output width in millimeters is not positive and finite.
     InvalidWidthMm(f64),
+    /// The requested output height in millimeters is not positive and finite.
+    InvalidHeightMm(f64),
     /// A positive width is outside the supported physical range.
     InvalidWidthRangeMm {
         value: f64,
@@ -43,6 +45,10 @@ impl fmt::Display for GeoError {
             Self::InvalidWidthMm(width) => write!(
                 f,
                 "width of {width} mm is invalid: must be a positive finite number"
+            ),
+            Self::InvalidHeightMm(height) => write!(
+                f,
+                "height of {height} mm is invalid: must be a positive finite number"
             ),
             Self::InvalidWidthRangeMm {
                 value,
@@ -87,6 +93,14 @@ mod tests {
         let message = GeoError::InvalidWidthMm(0.0).to_string();
 
         assert!(message.contains('0'));
+    }
+
+    #[test]
+    fn given_invalid_height_when_displaying_error_then_message_names_the_value() {
+        let message = GeoError::InvalidHeightMm(0.0).to_string();
+
+        assert!(message.contains('0'));
+        assert!(message.contains("height"));
     }
 
     #[test]

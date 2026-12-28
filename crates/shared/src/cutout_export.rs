@@ -75,6 +75,7 @@ pub fn backing_sheet(geometry: &CutoutGeometry) -> Result<CutoutSheet, GeoError>
             max_y: geometry.backing_height_mm,
         },
         geometry.backing_width_mm,
+        geometry.backing_height_mm,
     )?;
     let mut layers = Vec::new();
     push_layer(
@@ -144,6 +145,7 @@ mod tests {
                 max_y: height_mm,
             },
             width_mm,
+            height_mm,
         )
         .expect("valid test canvas")
     }
@@ -262,7 +264,8 @@ mod tests {
             -117.16636259207208,
         )
         .expect("valid mercator extent");
-        let canvas = MmCanvas::new(extent, 200.0).expect("valid mercator canvas");
+        let height_mm = 200.0 * extent.height_m() / extent.width_m();
+        let canvas = MmCanvas::new(extent, 200.0, height_mm).expect("valid mercator canvas");
         let geometry = build_cutout(&CutoutInput::new(canvas.width_mm(), canvas.height_mm()))
             .expect("cutout geometry");
         let top = top_sheet(&canvas, &geometry).expect("top sheet");

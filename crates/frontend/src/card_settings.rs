@@ -7,12 +7,20 @@ use laser_city_shared::plaque_font::PlaqueFont;
 use leptos::prelude::*;
 
 use crate::model::{
-    MAX_SPAN_M, format_de_number, layer_label, parse_frame_width_mm, parse_span_m,
-    parse_width_factor, parse_width_mm, plaque_font_label,
+    MAX_SPAN_M, derive_span_height_m, format_de_number, layer_label, parse_frame_width_mm,
+    parse_height_mm, parse_span_m, parse_width_factor, parse_width_mm, plaque_font_label,
 };
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
-const WIDTH_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
+const MM_PRESETS: [f64; 3] = [100.0, 200.0, 300.0];
+/// Common picture-frame inner sizes (width × height in mm) that set both
+/// output dimensions at once.
+const FRAME_SIZE_PRESETS: [(f64, f64); 4] = [
+    (300.0, 200.0),
+    (400.0, 300.0),
+    (500.0, 400.0),
+    (700.0, 500.0),
+];
 const WIDTH_FACTOR_PRESETS: [f64; 3] = [0.5, 1.0, 2.0];
 const FRAME_WIDTH_PRESETS: [f64; 3] = [3.0, 6.0, 10.0];
 
@@ -27,9 +35,11 @@ fn NumberField(
     input: RwSignal<String>,
     parse: fn(&str) -> Result<f64, String>,
     presets: [f64; 3],
+    #[prop(optional)] label: Option<&'static str>,
 ) -> impl IntoView {
     view! {
         <div class="width-row">
+            {label.map(|text| view! { <span class="field-label">{text}</span> })}
             <input
                 type="text"
                 inputmode="decimal"
@@ -63,7 +73,7 @@ fn NumberField(
 #[component]
 pub fn SettingsCard(
     span_width_input: RwSignal<String>,
-    span_height_input: RwSignal<String>,
+    height_input: RwSignal<String>,
     width_input: RwSignal<String>,
     enabled: RwSignal<HashSet<Layer>>,
     width_factor_input: RwSignal<String>,
@@ -83,28 +93,77 @@ pub fn SettingsCard(
                 parse=parse_span_m
                 presets=SPAN_PRESETS
             />
-            <NumberField
-                aria_label="Ausschnitt Höhe in Metern"
-                unit="m"
-                input=span_height_input
-                parse=parse_span_m
-                presets=SPAN_PRESETS
-            />
             <p class="hint">
-                {format!(
-                    "Rechteckiger Ausschnitt um das Orts-Zentrum, Breite und Höhe in Metern (max. {} m pro Seite).",
-                    MAX_SPAN_M as i64
-                )}
+                {move || {
+                    let derived = parse_span_m(&span_width_input.get()).and_then(|span_width_m| {
+                        parse_width_mm(&width_input.get()).and_then(|width_mm| {
+                            parse_height_mm(&height_input.get()).and_then(|height_mm| {
+                                derive_span_height_m(span_width_m, width_mm, height_mm)
+                            })
+                        })
+                    });
+                    match derived {
+                        Ok(span_height_m) => format!(
+                            "Rechteckiger Ausschnitt um das Orts-Zentrum (max. {} m pro Seite); die Höhe ergibt sich aus dem Ausgabeformat: {} m.",
+                            MAX_SPAN_M as i64,
+                            format_de_number(span_height_m.round())
+                        ),
+                        Err(_) => format!(
+                            "Rechteckiger Ausschnitt um das Orts-Zentrum (max. {} m pro Seite); die Höhe ergibt sich aus dem Ausgabeformat.",
+                            MAX_SPAN_M as i64
+                        ),
+                    }
+                }}
             </p>
 
-            <h3>{"Ausgabebreite"}</h3>
+            <h3>{"Ausgabegröße"}</h3>
             <NumberField
                 aria_label="Ausgabebreite in Millimetern"
                 unit="mm"
                 input=width_input
                 parse=parse_width_mm
-                presets=WIDTH_PRESETS
+                presets=MM_PRESETS
+                label="Breite"
             />
+            <NumberField
+                aria_label="Ausgabehöhe in Millimetern"
+                unit="mm"
+                input=height_input
+                parse=parse_height_mm
+                presets=MM_PRESETS
+                label="Höhe"
+            />
+            <div class="segmented wrap" role="group" aria-label="Rahmenformate in Millimetern">
+                {FRAME_SIZE_PRESETS
+                    .map(|(width_mm, height_mm)| {
+                        view! {
+                            <button
+                                type="button"
+                                class="segment"
+                                class:active=move || {
+                                    parse_width_mm(&width_input.get())
+                                        .is_ok_and(|value| value == width_mm)
+                                        && parse_height_mm(&height_input.get())
+                                            .is_ok_and(|value| value == height_mm)
+                                }
+                                on:click=move |_| {
+                                    width_input.set(format_de_number(width_mm));
+                                    height_input.set(format_de_number(height_mm));
+                                }
+                            >
+                                {format!(
+                                    "{}×{}",
+                                    format_de_number(width_mm),
+                                    format_de_number(height_mm)
+                                )}
+                            </button>
+                        }
+                    })
+                    .into_view()}
+            </div>
+            <p class="hint">
+                {"Breite und Höhe frei wählbar (100 bis 1000 mm); die Rahmenformate setzen beide Werte auf gängige Bilderrahmen-Maße."}
+            </p>
 
             <h3>{"Layer"}</h3>
             <div class="layer-list">

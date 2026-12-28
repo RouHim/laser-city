@@ -19,13 +19,20 @@ const CATALOG_ERROR_MESSAGE: &str = concat!(
     "Bitte die Seite neu laden und es erneut versuchen."
 );
 
+/// What an export click produces: a laser pair or the single STL file.
+#[derive(Clone, Copy)]
+enum ExportCommand {
+    Pair(CutoutExportFormat),
+    Stl,
+}
+
 /// Runs an export and reports both filenames or the actionable failure.
 #[allow(clippy::too_many_arguments)]
 fn handle_export(
     status: RwSignal<Option<ExportStatus>>,
     place: RwSignal<Option<GeocodeResult>>,
     span_width_input: RwSignal<String>,
-    span_height_input: RwSignal<String>,
+    height_input: RwSignal<String>,
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
@@ -34,14 +41,14 @@ fn handle_export(
     city_name_enabled: RwSignal<bool>,
     plaque_font: RwSignal<PlaqueFont>,
     material_id: RwSignal<Option<u32>>,
-    format: CutoutExportFormat,
+    command: ExportCommand,
 ) {
     status.set(None);
     let result = collect_cutout_export_input(
         place.get_untracked().as_ref(),
         &width_input.get_untracked(),
         &span_width_input.get_untracked(),
-        &span_height_input.get_untracked(),
+        &height_input.get_untracked(),
         &map_state.get_untracked(),
         &enabled.get_untracked(),
         &width_factor_input.get_untracked(),
@@ -50,22 +57,27 @@ fn handle_export(
         plaque_font.get_untracked(),
         material_id.get_untracked(),
     )
-    .and_then(|input| export::export_cutout(&input, format));
-    status.set(Some(match result {
-        Ok(pair) => ExportStatus::Success {
-            top_filename: pair.top.filename,
-            backing_filename: pair.backing.filename,
-            warnings: pair.warnings,
-        },
-        Err(message) => ExportStatus::Error(message),
-    }));
+    .and_then(|input| match command {
+        ExportCommand::Pair(format) => {
+            export::export_cutout(&input, format).map(|pair| ExportStatus::Success {
+                top_filename: pair.top.filename,
+                backing_filename: pair.backing.filename,
+                warnings: pair.warnings,
+            })
+        }
+        ExportCommand::Stl => export::export_stl(&input).map(|export| ExportStatus::Single {
+            filename: export.file.filename,
+            warnings: export.warnings,
+        }),
+    });
+    status.set(Some(result.unwrap_or_else(ExportStatus::Error)));
 }
 
 #[component]
 pub fn ExportCard(
     place: RwSignal<Option<GeocodeResult>>,
     span_width_input: RwSignal<String>,
-    span_height_input: RwSignal<String>,
+    height_input: RwSignal<String>,
     width_input: RwSignal<String>,
     map_state: RwSignal<MapState>,
     enabled: RwSignal<HashSet<Layer>>,
@@ -95,7 +107,7 @@ pub fn ExportCard(
             export_status,
             place,
             span_width_input,
-            span_height_input,
+            height_input,
             width_input,
             map_state,
             enabled,
@@ -104,7 +116,7 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
-            CutoutExportFormat::Xcs,
+            ExportCommand::Pair(CutoutExportFormat::Xcs),
         );
     };
 
@@ -113,7 +125,7 @@ pub fn ExportCard(
             export_status,
             place,
             span_width_input,
-            span_height_input,
+            height_input,
             width_input,
             map_state,
             enabled,
@@ -122,7 +134,7 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
-            CutoutExportFormat::Xs,
+            ExportCommand::Pair(CutoutExportFormat::Xs),
         );
     };
 
@@ -131,7 +143,7 @@ pub fn ExportCard(
             export_status,
             place,
             span_width_input,
-            span_height_input,
+            height_input,
             width_input,
             map_state,
             enabled,
@@ -140,7 +152,25 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
-            CutoutExportFormat::Svg,
+            ExportCommand::Pair(CutoutExportFormat::Svg),
+        );
+    };
+
+    let on_export_stl = move |_| {
+        handle_export(
+            export_status,
+            place,
+            span_width_input,
+            height_input,
+            width_input,
+            map_state,
+            enabled,
+            width_factor_input,
+            frame_width_input,
+            city_name_enabled,
+            plaque_font,
+            material_id,
+            ExportCommand::Stl,
         );
     };
 
@@ -217,7 +247,18 @@ pub fn ExportCard(
                 >
                     {".svg-Paar herunterladen"}
                 </button>
+                <button
+                    type="button"
+                    class="secondary"
+                    prop:disabled=move || !matches!(preview.get(), PreviewState::Ready(_))
+                    on:click=on_export_stl
+                >
+                    {"STL herunterladen"}
+                </button>
             </div>
+            <p class="hint">
+                {"STL ist die Oberseite als 3D-Druckdatei (Binary STL, mm) in der Stärke des gewählten Oberseitenmaterials; die Rückseite kommt aus dem Bilderrahmen (Rückwand), nicht aus dem Druck."}
+            </p>
             <p class="hint">
                 {"XCS ist für die xTool M1 (10 W) voreingestellt. Der Browser kann nach der Erlaubnis für mehrere Downloads fragen; bitte beide Dateien zulassen."}
             </p>
@@ -235,6 +276,23 @@ pub fn ExportCard(
                             <div class="export-result" role="status">
                                 <p class="success">
                                     {format!("{top_filename} und {backing_filename} heruntergeladen.")}
+                                </p>
+                                {warnings
+                                    .into_iter()
+                                    .map(|warning| view! { <p class="warning">{warning}</p> })
+                                    .collect_view()}
+                            </div>
+                        }
+                            .into_any()
+                    }
+                    ExportStatus::Single {
+                        filename,
+                        warnings,
+                    } => {
+                        view! {
+                            <div class="export-result" role="status">
+                                <p class="success">
+                                    {format!("{filename} heruntergeladen.")}
                                 </p>
                                 {warnings
                                     .into_iter()

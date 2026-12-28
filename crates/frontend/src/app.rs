@@ -18,7 +18,8 @@ use crate::dto::GeocodeResult;
 use crate::map_request::{MAP_DEBOUNCE_MS, RequestGate, sleep};
 use crate::model::{
     MapState, PreviewMode, PreviewPlan, PreviewState, SearchState, build_bbox_around,
-    collect_cutout_export_input, format_de_number, parse_span_m, plan_preview,
+    collect_cutout_export_input, derive_span_height_m, format_de_number, parse_height_mm,
+    parse_span_m, parse_width_mm, plan_preview,
 };
 use crate::url_config::{
     SharedPlace, UrlConfig, config_from_raw, parse_query, read_browser_query,
@@ -37,8 +38,8 @@ pub fn App() -> impl IntoView {
     let search_state = RwSignal::new(SearchState::Idle);
     let place = RwSignal::new(None::<GeocodeResult>);
     let span_width_input = RwSignal::new(format_de_number(defaults.span_width_m));
-    let span_height_input = RwSignal::new(format_de_number(defaults.span_height_m));
     let width_input = RwSignal::new(format_de_number(defaults.width_mm));
+    let height_input = RwSignal::new(format_de_number(defaults.height_mm));
     let enabled = RwSignal::new(defaults.enabled.clone());
     let width_factor_input = RwSignal::new(format_de_number(defaults.width_factor));
     let frame_width_input = RwSignal::new(format_de_number(defaults.frame_width_mm));
@@ -54,12 +55,10 @@ pub fn App() -> impl IntoView {
     let apply_url_config = move |config: &UrlConfig| -> Result<(), String> {
         let restored_place = match &config.place {
             Some(shared) => {
-                let bbox = build_bbox_around(
-                    shared.lat,
-                    shared.lon,
-                    config.span_width_m,
-                    config.span_height_m,
-                )?;
+                let span_height_m =
+                    derive_span_height_m(config.span_width_m, config.width_mm, config.height_mm)?;
+                let bbox =
+                    build_bbox_around(shared.lat, shared.lon, config.span_width_m, span_height_m)?;
                 Some(GeocodeResult {
                     display_name: shared.display_name.clone(),
                     lat: shared.lat,
@@ -71,8 +70,8 @@ pub fn App() -> impl IntoView {
         };
         place.set(restored_place);
         span_width_input.set(format_de_number(config.span_width_m));
-        span_height_input.set(format_de_number(config.span_height_m));
         width_input.set(format_de_number(config.width_mm));
+        height_input.set(format_de_number(config.height_mm));
         enabled.set(config.enabled.clone());
         width_factor_input.set(format_de_number(config.width_factor));
         frame_width_input.set(format_de_number(config.frame_width_mm));
@@ -113,7 +112,8 @@ pub fn App() -> impl IntoView {
         let current_place = place.get();
         let current_enabled = enabled.get();
         let span_width_raw = span_width_input.get();
-        let span_height_raw = span_height_input.get();
+        let width_raw = width_input.get();
+        let height_raw = height_input.get();
         let Some(current_place) = current_place else {
             map_state.set(MapState::Idle);
             return;
@@ -124,10 +124,17 @@ pub fn App() -> impl IntoView {
         }
         // Invalid span input: do not load; the preview memo shows the
         // actionable error message.
-        let (Ok(span_width_value), Ok(span_height_value)) = (
+        let (Ok(span_width_value), Ok(width_value), Ok(height_value)) = (
             parse_span_m(&span_width_raw),
-            parse_span_m(&span_height_raw),
+            parse_width_mm(&width_raw),
+            parse_height_mm(&height_raw),
         ) else {
+            map_state.set(MapState::Idle);
+            return;
+        };
+        let Ok(span_height_value) =
+            derive_span_height_m(span_width_value, width_value, height_value)
+        else {
             map_state.set(MapState::Idle);
             return;
         };
@@ -192,7 +199,8 @@ pub fn App() -> impl IntoView {
             // (place, excerpt, layers) still matches the request.
             let still_current = place.get_untracked().as_ref() == Some(&current_place)
                 && span_width_input.get_untracked() == span_width_raw
-                && span_height_input.get_untracked() == span_height_raw
+                && width_input.get_untracked() == width_raw
+                && height_input.get_untracked() == height_raw
                 && enabled.get_untracked() == current_enabled;
             if !still_current {
                 return;
@@ -208,8 +216,8 @@ pub fn App() -> impl IntoView {
     Effect::new(move || {
         let current_place = place.get();
         let span_width_raw = span_width_input.get();
-        let span_height_raw = span_height_input.get();
         let width_raw = width_input.get();
+        let height_raw = height_input.get();
         let current_enabled = enabled.get();
         let width_factor_raw = width_factor_input.get();
         let frame_width_raw = frame_width_input.get();
@@ -229,8 +237,8 @@ pub fn App() -> impl IntoView {
         let Ok(config) = config_from_raw(
             shared_place,
             &span_width_raw,
-            &span_height_raw,
             &width_raw,
+            &height_raw,
             &current_enabled,
             &width_factor_raw,
             &frame_width_raw,
@@ -265,7 +273,7 @@ pub fn App() -> impl IntoView {
         let current_place = place.get();
         let width_raw = width_input.get();
         let span_width_raw = span_width_input.get();
-        let span_height_raw = span_height_input.get();
+        let height_raw = height_input.get();
         let width_factor_raw = width_factor_input.get();
         let frame_width_raw = frame_width_input.get();
         let current_enabled = enabled.get();
@@ -277,7 +285,7 @@ pub fn App() -> impl IntoView {
                 current_place.as_ref(),
                 &width_raw,
                 &span_width_raw,
-                &span_height_raw,
+                &height_raw,
                 state,
                 &current_enabled,
                 &width_factor_raw,
@@ -300,7 +308,7 @@ pub fn App() -> impl IntoView {
                         current_place.as_ref(),
                         &width_raw,
                         &span_width_raw,
-                        &span_height_raw,
+                        &height_raw,
                         &map_state.get(),
                         &current_enabled,
                         &width_factor_raw,
@@ -334,7 +342,7 @@ pub fn App() -> impl IntoView {
                     <SearchCard query=query search_state=search_state place=place />
                     <SettingsCard
                         span_width_input=span_width_input
-                        span_height_input=span_height_input
+                        height_input=height_input
                         width_input=width_input
                         enabled=enabled
                         width_factor_input=width_factor_input
@@ -345,7 +353,7 @@ pub fn App() -> impl IntoView {
                     <ExportCard
                         place=place
                         span_width_input=span_width_input
-                        span_height_input=span_height_input
+                        height_input=height_input
                         width_input=width_input
                         map_state=map_state
                         enabled=enabled

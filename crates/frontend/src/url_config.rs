@@ -16,8 +16,8 @@ pub struct SharedPlace {
 pub struct UrlConfig {
     pub place: Option<SharedPlace>,
     pub span_width_m: f64,
-    pub span_height_m: f64,
     pub width_mm: f64,
+    pub height_mm: f64,
     pub enabled: HashSet<Layer>,
     pub width_factor: f64,
     pub frame_width_mm: f64,
@@ -31,8 +31,8 @@ impl Default for UrlConfig {
         Self {
             place: None,
             span_width_m: 2000.0,
-            span_height_m: 2000.0,
             width_mm: 200.0,
+            height_mm: 200.0,
             enabled: crate::model::default_enabled_layers(),
             width_factor: 1.0,
             frame_width_mm: 6.0,
@@ -48,6 +48,11 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
         return Err("Bitte mindestens einen Layer aktivieren.".to_string());
     }
     let _ = crate::model::resolve_material(Some(config.material_id))?;
+    // The derived excerpt height is validated for every config, with or
+    // without a place: a place-less shared URL must not canonicalize an
+    // impossible aspect either.
+    let span_height_m =
+        crate::model::derive_span_height_m(config.span_width_m, config.width_mm, config.height_mm)?;
     if let Some(place) = &config.place {
         if place.display_name.trim().is_empty() {
             return Err("Der Ortsname in der geteilten URL darf nicht leer sein.".to_string());
@@ -62,7 +67,7 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
             place.lat,
             place.lon,
             config.span_width_m,
-            config.span_height_m,
+            span_height_m,
         )?;
     }
     Ok(())
@@ -72,8 +77,8 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
 pub fn config_from_raw(
     place: Option<SharedPlace>,
     span_width_raw: &str,
-    span_height_raw: &str,
     width_raw: &str,
+    height_raw: &str,
     enabled: &HashSet<Layer>,
     width_factor_raw: &str,
     frame_width_raw: &str,
@@ -84,8 +89,8 @@ pub fn config_from_raw(
     let config = UrlConfig {
         place,
         span_width_m: crate::model::parse_span_m(span_width_raw)?,
-        span_height_m: crate::model::parse_span_m(span_height_raw)?,
         width_mm: crate::model::parse_width_mm(width_raw)?,
+        height_mm: crate::model::parse_height_mm(height_raw)?,
         enabled: enabled.clone(),
         width_factor: crate::model::parse_width_factor(width_factor_raw)?,
         frame_width_mm: crate::model::parse_frame_width_mm(frame_width_raw)?,
@@ -125,6 +130,7 @@ fn is_config_key(key: &str) -> bool {
             | "span_width"
             | "span_height"
             | "width_mm"
+            | "height_mm"
             | "layers"
             | "width_factor"
             | "frame_width_mm"
@@ -154,7 +160,7 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
         }
         match key.as_ref() {
             "v" => {
-                if value.as_ref() != "1" {
+                if value.as_ref() != "2" {
                     return Err(format!(
                         "Die Version „{value}“ der geteilten URL wird nicht unterstützt."
                     ));
@@ -167,9 +173,13 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
                 config.span_width_m = crate::model::parse_span_m(value.as_ref())?;
             }
             "span_height" => {
-                config.span_height_m = crate::model::parse_span_m(value.as_ref())?;
+                return Err(
+                    "Der Parameter „span_height“ der geteilten URL wird nicht mehr unterstützt: die Ausschnitt-Höhe ergibt sich aus „width_mm“ und „height_mm“."
+                        .to_string(),
+                );
             }
             "width_mm" => config.width_mm = crate::model::parse_width_mm(value.as_ref())?,
+            "height_mm" => config.height_mm = crate::model::parse_height_mm(value.as_ref())?,
             "layers" => {
                 config.enabled = value
                     .as_ref()
@@ -261,7 +271,7 @@ pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String
         }
     }
     let mut serializer = form_urlencoded::Serializer::new(String::new());
-    serializer.append_pair("v", "1");
+    serializer.append_pair("v", "2");
     if let Some(place) = &config.place {
         serializer.append_pair("lat", &format_coordinate(place.lat));
         serializer.append_pair("lon", &format_coordinate(place.lon));
@@ -270,11 +280,11 @@ pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String
     if config.span_width_m != defaults.span_width_m {
         serializer.append_pair("span_width", &config.span_width_m.to_string());
     }
-    if config.span_height_m != defaults.span_height_m {
-        serializer.append_pair("span_height", &config.span_height_m.to_string());
-    }
     if config.width_mm != defaults.width_mm {
         serializer.append_pair("width_mm", &config.width_mm.to_string());
+    }
+    if config.height_mm != defaults.height_mm {
+        serializer.append_pair("height_mm", &config.height_mm.to_string());
     }
     if config.enabled != defaults.enabled {
         let layers = Layer::ALL
@@ -382,8 +392,8 @@ mod tests {
                 lon: 13.405,
             }),
             span_width_m: 2500.0,
-            span_height_m: 1800.0,
             width_mm: 250.0,
+            height_mm: 180.0,
             enabled: HashSet::from([Layer::Parks, Layer::Roads, Layer::Water]),
             width_factor: 1.5,
             frame_width_mm: 8.0,
@@ -397,8 +407,8 @@ mod tests {
         UrlConfig {
             place: None,
             span_width_m: 2000.0,
-            span_height_m: 2000.0,
             width_mm: 200.0,
+            height_mm: 200.0,
             enabled: HashSet::from([Layer::Roads, Layer::Water]),
             width_factor: 1.0,
             frame_width_mm: 6.0,
@@ -412,7 +422,7 @@ mod tests {
     fn given_default_config_without_place_when_serializing_then_only_version_remains() {
         let query = serialize_query(&default_config(), "").expect("valid config");
 
-        assert_eq!(query, "v=1");
+        assert_eq!(query, "v=2");
     }
 
     #[test]
@@ -421,32 +431,32 @@ mod tests {
 
         assert_eq!(
             query,
-            "v=1&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&span_height=1800&width_mm=250&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&font=dejavu-serif&material=174"
+            "v=2&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&width_mm=250&height_mm=180&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&font=dejavu-serif&material=174"
         );
     }
 
     #[test]
     fn given_font_param_when_parsing_then_resolves_slug_and_rejects_unknown() {
-        let parsed = parse_query("v=1&font=allerta")
+        let parsed = parse_query("v=2&font=allerta")
             .expect("valid font URL")
             .expect("configuration present");
         assert_eq!(parsed.plaque_font, PlaqueFont::AllertaStencil);
         assert_eq!(
-            serialize_query(&parsed, "v=1&font=allerta").expect("canonical URL"),
-            "v=1&font=allerta"
+            serialize_query(&parsed, "v=2&font=allerta").expect("canonical URL"),
+            "v=2&font=allerta"
         );
 
         // The default font is omitted from the canonical query.
-        let default_font = parse_query("v=1&font=stardos-bold")
+        let default_font = parse_query("v=2&font=stardos-bold")
             .expect("valid font URL")
             .expect("configuration present");
         assert_eq!(default_font.plaque_font, PlaqueFont::default());
         assert_eq!(
-            serialize_query(&default_font, "v=1&font=stardos-bold").expect("canonical URL"),
-            "v=1"
+            serialize_query(&default_font, "v=2&font=stardos-bold").expect("canonical URL"),
+            "v=2"
         );
 
-        let message = parse_query("v=1&font=comic-sans").expect_err("unknown font must fail");
+        let message = parse_query("v=2&font=comic-sans").expect_err("unknown font must fail");
         assert!(message.contains("Schrift"), "{message}");
     }
 
@@ -479,15 +489,36 @@ mod tests {
         assert_eq!(parsed.place.as_ref().expect("place").lat, 52.52);
         assert_eq!(
             serialize_query(&parsed, query).expect("canonical current-version URL"),
-            "v=1&lat=52.52&lon=13.405&name=Berlin"
+            "v=2&lat=52.52&lon=13.405&name=Berlin"
         );
     }
 
     #[test]
     fn given_unsupported_version_when_parsing_then_rejects_url() {
-        let message = parse_query("v=2&span_width=2500").expect_err("unsupported URL must fail");
+        let message = parse_query("v=1&span_width=2500").expect_err("unsupported URL must fail");
 
         assert!(message.contains("Version"), "{message}");
+    }
+
+    #[test]
+    fn given_removed_span_height_param_when_parsing_then_rejects_and_drops_it() {
+        let message = parse_query("v=2&span_height=1800").expect_err("removed param must fail");
+
+        assert!(message.contains("span_height"), "{message}");
+        // The canonical URL must not preserve the removed parameter.
+        assert_eq!(
+            serialize_query(&default_config(), "v=2&span_height=1800").expect("valid config"),
+            "v=2"
+        );
+    }
+
+    #[test]
+    fn given_place_less_config_with_impossible_aspect_when_parsing_then_rejects_derived_height() {
+        // Derived excerpt height: 5000 m * 1000 mm / 100 mm = 50000 m.
+        let message = parse_query("v=2&span_width=5000&width_mm=100&height_mm=1000")
+            .expect_err("derived height above the maximum must fail");
+
+        assert!(message.contains("5000"), "{message}");
     }
 
     #[test]
@@ -499,28 +530,28 @@ mod tests {
         )
         .expect("valid config");
 
-        assert_eq!(query, "utm_source=newsletter&utm_medium=email&v=1");
+        assert_eq!(query, "utm_source=newsletter&utm_medium=email&v=2");
     }
 
     #[test]
     fn given_raw_foreign_segments_when_serializing_then_preserves_their_exact_encoding() {
         let query = serialize_query(
             &default_config(),
-            "foo&space=a%20b&v=1&plus=a+b&span_width=9999",
+            "foo&space=a%20b&v=2&plus=a+b&span_width=9999",
         )
         .expect("valid config");
 
-        assert_eq!(query, "foo&space=a%20b&plus=a+b&v=1");
+        assert_eq!(query, "foo&space=a%20b&plus=a+b&v=2");
     }
 
     #[test]
     fn given_incomplete_place_when_parsing_then_rejects_whole_url() {
         for query in [
-            "v=1&lat=52.52",
-            "v=1&lon=13.405",
-            "v=1&name=Berlin",
-            "v=1&lat=52.52&lon=13.405",
-            "v=1&lat=52.52&lon=13.405&name=",
+            "v=2&lat=52.52",
+            "v=2&lon=13.405",
+            "v=2&name=Berlin",
+            "v=2&lat=52.52&lon=13.405",
+            "v=2&lat=52.52&lon=13.405&name=",
         ] {
             let message = parse_query(query).expect_err("incomplete place must fail");
             assert!(message.contains("Ort"), "{message}");
@@ -529,7 +560,7 @@ mod tests {
 
     #[test]
     fn given_duplicate_known_param_when_parsing_then_rejects_url() {
-        let message = parse_query("v=1&span_width=2000&span_width=2500")
+        let message = parse_query("v=2&span_width=2000&span_width=2500")
             .expect_err("ambiguous parameter must fail");
 
         assert!(message.contains("span_width"), "{message}");
@@ -541,8 +572,8 @@ mod tests {
         let config = config_from_raw(
             full_config().place,
             "2500",
-            "1800",
             "250",
+            "180",
             &HashSet::from([Layer::Parks, Layer::Roads, Layer::Water]),
             "1,5",
             "8",
@@ -564,7 +595,7 @@ mod tests {
         let raw_error = config_from_raw(
             None,
             "2000",
-            "2000",
+            "200",
             "200",
             &HashSet::new(),
             "1",
@@ -578,7 +609,7 @@ mod tests {
         for message in [serialize_error, raw_error] {
             assert!(message.contains("mindestens einen Layer"), "{message}");
         }
-        assert!(parse_query("v=1&layers=").is_err());
+        assert!(parse_query("v=2&layers=").is_err());
     }
 
     #[test]
@@ -590,7 +621,7 @@ mod tests {
         let raw_error = config_from_raw(
             None,
             "2000",
-            "2000",
+            "200",
             "200",
             &HashSet::from([Layer::Roads, Layer::Water]),
             "1",
@@ -600,7 +631,7 @@ mod tests {
             Some(999_999),
         )
         .expect_err("unknown material");
-        let parse_error = parse_query("v=1&material=999999").expect_err("unknown material");
+        let parse_error = parse_query("v=2&material=999999").expect_err("unknown material");
 
         for message in [serialize_error, raw_error, parse_error] {
             assert!(message.contains("Material"), "{message}");
@@ -619,7 +650,7 @@ mod tests {
 
         let query = serialize_query(&config, "").expect("valid coordinates");
 
-        assert_eq!(query, "v=1&lat=52.123457&lon=13.405&name=Berlin");
+        assert_eq!(query, "v=2&lat=52.123457&lon=13.405&name=Berlin");
     }
 
     #[test]
@@ -638,7 +669,7 @@ mod tests {
                 config_from_raw(
                     place,
                     "2000",
-                    "2000",
+                    "200",
                     "200",
                     &HashSet::from([Layer::Roads, Layer::Water]),
                     "1",
@@ -651,7 +682,7 @@ mod tests {
                 "{lat},{lon}"
             );
             assert!(
-                parse_query(&format!("v=1&lat={lat}&lon={lon}&name=Berlin")).is_err(),
+                parse_query(&format!("v=2&lat={lat}&lon={lon}&name=Berlin")).is_err(),
                 "{lat},{lon}"
             );
         }
@@ -672,7 +703,7 @@ mod tests {
             config_from_raw(
                 place,
                 "2000",
-                "2000",
+                "200",
                 "200",
                 &HashSet::from([Layer::Roads, Layer::Water]),
                 "1",
@@ -683,21 +714,21 @@ mod tests {
             )
             .is_err()
         );
-        assert!(parse_query("v=1&lat=52.52&lon=13.405&name= ").is_err());
+        assert!(parse_query("v=2&lat=52.52&lon=13.405&name= ").is_err());
     }
 
     #[test]
     fn given_partial_config_without_place_when_roundtripping_then_preserves_non_defaults() {
-        let parsed = parse_query("v=1&span_width=2500")
+        let parsed = parse_query("v=2&span_width=2500")
             .expect("valid partial URL")
             .expect("configuration present");
 
         assert_eq!(parsed.place, None);
         assert_eq!(parsed.span_width_m, 2500.0);
-        assert_eq!(parsed.span_height_m, 2000.0);
+        assert_eq!(parsed.height_mm, 200.0);
         assert_eq!(
             serialize_query(&parsed, "").expect("serializable partial config"),
-            "v=1&span_width=2500"
+            "v=2&span_width=2500"
         );
     }
 
@@ -706,7 +737,7 @@ mod tests {
         let config = config_from_raw(
             None,
             "02000",
-            "2000,0",
+            "200,0",
             "200,0",
             &HashSet::from([Layer::Water, Layer::Roads]),
             "1,0",
@@ -719,7 +750,7 @@ mod tests {
 
         assert_eq!(
             serialize_query(&config, "").expect("serializable defaults"),
-            "v=1"
+            "v=2"
         );
     }
 
@@ -730,11 +761,11 @@ mod tests {
 
         let query = serialize_query(&config, "").expect("serializable minimum factor");
 
-        assert_eq!(query, "v=1&width_factor=0.25");
+        assert_eq!(query, "v=2&width_factor=0.25");
         let parsed = parse_query(&query)
             .expect("minimum factor must be accepted")
             .expect("configuration present");
         assert_eq!(parsed.width_factor, 0.25);
-        assert!(parse_query("v=1&width_factor=0.24").is_err());
+        assert!(parse_query("v=2&width_factor=0.24").is_err());
     }
 }

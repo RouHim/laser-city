@@ -136,7 +136,7 @@ pub fn warning_messages(geometry: &CutoutGeometry) -> Vec<String> {
 
 /// Builds the live physical preview from the same input used for export.
 pub fn build_cutout_preview(input: &ExportInput) -> Result<PreviewData, String> {
-    let canvas = build_canvas(&input.bbox, input.width_mm)?;
+    let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm)?;
     let cutout_input = build_cutout_input(input, &canvas)?;
     let geometry = build_cutout(&cutout_input).map_err(|error| geo_error_message(&error))?;
     let top = top_sheet(&canvas, &geometry).map_err(|error| geo_error_message(&error))?;
@@ -194,6 +194,7 @@ mod tests {
                 east: 13.1,
             },
             width_mm: 200.0,
+            height_mm: 100.0,
             response,
             enabled: [Layer::Roads].into_iter().collect(),
             width_factor: 1.0,
@@ -256,7 +257,7 @@ mod tests {
         };
         let mut input = input(response);
         input.width_factor = 1.5;
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let cutout = build_cutout_input(&input, &canvas).expect("cutout input");
 
@@ -289,7 +290,7 @@ mod tests {
         };
         let mut input = input(response);
         input.enabled = [Layer::Roads, Layer::Buildings].into_iter().collect();
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let cutout = build_cutout_input(&input, &canvas).expect("cutout input");
 
@@ -316,7 +317,7 @@ mod tests {
         };
         let mut input = input(response);
         input.enabled = [Layer::Water].into_iter().collect();
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let cutout = build_cutout_input(&input, &canvas).expect("cutout input");
 
@@ -339,7 +340,7 @@ mod tests {
         };
         let mut input = input(response);
         input.enabled = [Layer::Parks].into_iter().collect();
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let cutout = build_cutout_input(&input, &canvas).expect("cutout input");
 
@@ -358,7 +359,7 @@ mod tests {
         };
         let mut input = input(response);
         input.enabled = [Layer::Railways].into_iter().collect();
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let cutout = build_cutout_input(&input, &canvas).expect("cutout input");
 
@@ -417,7 +418,7 @@ mod tests {
         let mut input = input(response);
         input.enabled = [Layer::Buildings].into_iter().collect();
         input.city_name = None;
-        let canvas = build_canvas(&input.bbox, input.width_mm).expect("canvas");
+        let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm).expect("canvas");
 
         let message = build_cutout_input(&input, &canvas).expect_err("no drawable data");
 

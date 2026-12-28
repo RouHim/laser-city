@@ -6,7 +6,9 @@
 
 use laser_city_shared::cutout_export::{backing_sheet, top_sheet};
 use laser_city_shared::cutout_geometry::build_cutout;
-use laser_city_shared::material::find_material;
+use laser_city_shared::material::{XcsMaterial, find_material};
+use laser_city_shared::print_mesh::build_print_mesh;
+use laser_city_shared::stl_writer::write_binary_stl;
 use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
 use laser_city_shared::xcs_writer::{UuidIdSource, XcsOptions, generate_xcs};
 use laser_city_shared::xs_writer::generate_xs;
@@ -70,6 +72,16 @@ fn export_file(
     }
 }
 
+/// Resolves the top-sheet material: the chosen one or the default ID 1.
+fn top_material(input: &ExportInput) -> Result<XcsMaterial, String> {
+    match &input.material {
+        Some(material) => Ok(material.clone()),
+        None => {
+            find_material(1).ok_or_else(|| "Das Standardmaterial wurde nicht gefunden.".to_string())
+        }
+    }
+}
+
 /// Builds both files without browser I/O, so all format contracts are
 /// natively testable and the wasm wrapper only downloads the result.
 pub fn build_export_pair(
@@ -77,7 +89,7 @@ pub fn build_export_pair(
     format: CutoutExportFormat,
     created_ms: i64,
 ) -> Result<CutoutExportPair, String> {
-    let canvas = build_canvas(&input.bbox, input.width_mm)?;
+    let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm)?;
     let cutout_input = build_cutout_input(input, &canvas)?;
     let geometry = build_cutout(&cutout_input).map_err(|error| geo_error_message(&error))?;
     let top = top_sheet(&canvas, &geometry).map_err(|error| geo_error_message(&error))?;
@@ -94,13 +106,7 @@ pub fn build_export_pair(
             )
         }
         CutoutExportFormat::Xcs | CutoutExportFormat::Xs => {
-            let top_material = match &input.material {
-                Some(material) => Some(material.clone()),
-                None => Some(
-                    find_material(1)
-                        .ok_or_else(|| "Das Standardmaterial wurde nicht gefunden.".to_string())?,
-                ),
-            };
+            let top_material = Some(top_material(input)?);
             let backing_material = find_material(1424)
                 .ok_or_else(|| "Das Rückseitenmaterial wurde nicht gefunden.".to_string())?;
             let mut top_options = XcsOptions::new("M1", 10, created_ms);
@@ -159,6 +165,44 @@ pub fn export_cutout(
     Ok(pair)
 }
 
+/// The single-file STL print export of the top sheet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StlExport {
+    pub file: CutoutExportFile,
+    pub warnings: Vec<String>,
+}
+
+/// Builds the binary STL of the top sheet extruded to the selected
+/// top-material thickness, without browser I/O.
+pub fn build_stl_export(input: &ExportInput) -> Result<StlExport, String> {
+    let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm)?;
+    let cutout_input = build_cutout_input(input, &canvas)?;
+    let geometry = build_cutout(&cutout_input).map_err(|error| geo_error_message(&error))?;
+    let thickness_mm = top_material(input)?.thickness_mm;
+    let mesh =
+        build_print_mesh(&geometry, thickness_mm).map_err(|error| geo_error_message(&error))?;
+    let stem = file_stem(&input.place_name);
+    Ok(StlExport {
+        file: CutoutExportFile {
+            filename: format!("{stem}-top.stl"),
+            content: write_binary_stl(&mesh.triangles),
+            mime_type: "model/stl",
+        },
+        warnings: warning_messages(&geometry),
+    })
+}
+
+/// Builds and downloads the single STL print file.
+pub fn export_stl(input: &ExportInput) -> Result<StlExport, String> {
+    let export = build_stl_export(input)?;
+    download_binary_file(
+        &export.file.filename,
+        &export.file.content,
+        export.file.mime_type,
+    )?;
+    Ok(export)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +220,7 @@ mod tests {
                 east: 14.0,
             },
             width_mm: 200.0,
+            height_mm: 100.0,
             response: MapResponse {
                 layers: vec![LayerDataDto {
                     layer: Layer::Roads,
@@ -276,5 +321,49 @@ mod tests {
         );
         assert!(!top.contains("layer-text"));
         assert!(top.contains("layer-cutout"));
+    }
+
+    fn stl_axis_bounds(bytes: &[u8], axis: usize) -> (f32, f32) {
+        let count = u32::from_le_bytes(bytes[80..84].try_into().expect("count")) as usize;
+        assert_eq!(bytes.len(), 84 + 50 * count, "binary STL length");
+        let mut bounds = (f32::INFINITY, f32::NEG_INFINITY);
+        for index in 0..count {
+            let base = 84 + 50 * index;
+            for vertex in 0..3 {
+                let offset = base + 12 + 12 * vertex + 4 * axis;
+                let value =
+                    f32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("axis bytes"));
+                bounds = (bounds.0.min(value), bounds.1.max(value));
+            }
+        }
+        bounds
+    }
+
+    #[test]
+    fn given_text_only_input_when_building_stl_then_single_top_file_with_default_thickness() {
+        let export = build_stl_export(&text_only_input()).expect("STL export");
+
+        assert_eq!(export.file.filename, "berlin-top.stl");
+        assert_eq!(export.file.mime_type, "model/stl");
+        let bytes = &export.file.content;
+        assert!(bytes.len() > 84, "STL needs at least one triangle");
+        // Default material ID 1 is 3 mm linden plywood; z vertices are
+        // constructed as exact literals, so the bounds are exact.
+        assert_eq!(stl_axis_bounds(bytes, 2), (0.0, 3.0));
+        // The output dimensions are the requested canvas size.
+        let (min_x, max_x) = stl_axis_bounds(bytes, 0);
+        let (min_y, max_y) = stl_axis_bounds(bytes, 1);
+        assert!(min_x.abs() < 0.001 && (max_x - 200.0).abs() < 0.001);
+        assert!(min_y.abs() < 0.001 && (max_y - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn given_chosen_material_when_building_stl_then_thickness_follows_the_material() {
+        let mut input = text_only_input();
+        input.material = find_material(174); // 1.5 mm dog tag
+
+        let export = build_stl_export(&input).expect("STL export");
+
+        assert_eq!(stl_axis_bounds(&export.file.content, 2), (0.0, 1.5));
     }
 }
