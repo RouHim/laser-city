@@ -3,21 +3,24 @@
 use std::collections::HashSet;
 
 use laser_city_shared::layer::Layer;
-use laser_city_shared::material::{XcsMaterial, m1_material_catalog};
+use laser_city_shared::material::{XcsMaterial, find_material, m1_material_catalog};
 use laser_city_shared::plaque_font::PlaqueFont;
 use leptos::prelude::*;
 
+use crate::card_settings::NumberField;
 use crate::dto::GeocodeResult;
 use crate::export::{self, CutoutExportFormat};
 use crate::model::{
-    ExportStatus, MapState, PreviewState, collect_cutout_export_input, material_option_label,
-    parse_material_id,
+    DEFAULT_THICKNESS_MM, ExportStatus, MapState, PreviewState, collect_cutout_export_input,
+    format_de_number, material_option_label, material_thickness_warning, parse_material_id,
+    parse_thickness_mm,
 };
 
 const CATALOG_ERROR_MESSAGE: &str = concat!(
     "Der Materialkatalog konnte nicht geladen werden. ",
     "Bitte die Seite neu laden und es erneut versuchen."
 );
+const THICKNESS_PRESETS: [f64; 3] = [1.5, 3.0, 6.0];
 
 /// What an export click produces: a laser pair or the single STL file.
 #[derive(Clone, Copy)]
@@ -41,6 +44,9 @@ fn handle_export(
     city_name_enabled: RwSignal<bool>,
     plaque_font: RwSignal<PlaqueFont>,
     material_id: RwSignal<Option<u32>>,
+    thickness_input: RwSignal<String>,
+    mirror_stl: RwSignal<bool>,
+    plaque_offset_y_input: RwSignal<String>,
     command: ExportCommand,
 ) {
     status.set(None);
@@ -56,6 +62,9 @@ fn handle_export(
         city_name_enabled.get_untracked(),
         plaque_font.get_untracked(),
         material_id.get_untracked(),
+        &thickness_input.get_untracked(),
+        mirror_stl.get_untracked(),
+        &plaque_offset_y_input.get_untracked(),
     )
     .and_then(|input| match command {
         ExportCommand::Pair(format) => {
@@ -86,6 +95,9 @@ pub fn ExportCard(
     city_name_enabled: RwSignal<bool>,
     plaque_font: RwSignal<PlaqueFont>,
     material_id: RwSignal<Option<u32>>,
+    thickness_input: RwSignal<String>,
+    mirror_stl: RwSignal<bool>,
+    plaque_offset_y_input: RwSignal<String>,
     preview: ReadSignal<PreviewState>,
 ) -> impl IntoView {
     let export_status = RwSignal::new(None::<ExportStatus>);
@@ -116,6 +128,9 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
+            thickness_input,
+            mirror_stl,
+            plaque_offset_y_input,
             ExportCommand::Pair(CutoutExportFormat::Xcs),
         );
     };
@@ -134,6 +149,9 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
+            thickness_input,
+            mirror_stl,
+            plaque_offset_y_input,
             ExportCommand::Pair(CutoutExportFormat::Xs),
         );
     };
@@ -152,6 +170,9 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
+            thickness_input,
+            mirror_stl,
+            plaque_offset_y_input,
             ExportCommand::Pair(CutoutExportFormat::Svg),
         );
     };
@@ -170,6 +191,9 @@ pub fn ExportCard(
             city_name_enabled,
             plaque_font,
             material_id,
+            thickness_input,
+            mirror_stl,
+            plaque_offset_y_input,
             ExportCommand::Stl,
         );
     };
@@ -194,6 +218,11 @@ pub fn ExportCard(
                         match parse_material_id(&event_target_value(&ev)) {
                             Ok(id) => {
                                 material_id.set(id);
+                                if let Some(material) = id.and_then(find_material) {
+                                    thickness_input.set(format_de_number(material.thickness_mm));
+                                } else if id.is_none() {
+                                    thickness_input.set(format_de_number(DEFAULT_THICKNESS_MM));
+                                }
                                 material_error.set(None);
                             }
                             Err(message) => material_error.set(Some(message)),
@@ -219,8 +248,25 @@ pub fn ExportCard(
                     .get()
                     .map(|message| view! { <p class="error" role="alert">{message}</p> })
             }}
+            <NumberField
+                aria_label="Materialdicke in Millimetern"
+                unit="mm"
+                input=thickness_input
+                parse=parse_thickness_mm
+                presets=THICKNESS_PRESETS
+                label="Materialdicke"
+            />
+            {move || {
+                let material = material_id.get().and_then(find_material);
+                let warning = parse_thickness_mm(&thickness_input.get())
+                    .ok()
+                    .and_then(|thickness_mm| {
+                        material_thickness_warning(material.as_ref(), thickness_mm)
+                    });
+                warning.map(|message| view! { <p class="warning" role="status">{message}</p> })
+            }}
             <p class="hint">
-                {"Oberseite standardmäßig ID 1 (3 mm Lindensperrholz). Rückseite fest: Wellpappe ID 1424, 3,5 mm, je Seite 1 mm kleiner."}
+                {"Die Materialauswahl setzt die Dicke als veränderbares Preset; danach gilt der manuelle Wert für Vorschau, Laser und STL. Oberseite standardmäßig ID 1 (3 mm Lindensperrholz). Rückseite fest: Wellpappe ID 1424, 3,5 mm, je Seite 1 mm kleiner."}
             </p>
             <div class="export-row">
                 <button
@@ -255,9 +301,17 @@ pub fn ExportCard(
                 >
                     {"STL herunterladen"}
                 </button>
+                <label class="check-row">
+                    <input
+                        type="checkbox"
+                        prop:checked=move || mirror_stl.get()
+                        on:change=move |ev| mirror_stl.set(event_target_checked(&ev))
+                    />
+                    <span>{"STL für die glatte Druckbettseite spiegeln"}</span>
+                </label>
             </div>
             <p class="hint">
-                {"STL ist die Oberseite als 3D-Druckdatei (Binary STL, mm) in der Stärke des gewählten Oberseitenmaterials; die Rückseite kommt aus dem Bilderrahmen (Rückwand), nicht aus dem Druck."}
+                {"STL ist die Oberseite als 3D-Druckdatei (Binary STL, mm) in der eingestellten Materialdicke; die Rückseite kommt aus dem Bilderrahmen (Rückwand), nicht aus dem Druck. Der Haken spiegelt nur die STL horizontal und speichert sie als …-top-mirrored.stl; Vorschau und Laser-Exporte bleiben ungespiegelt."}
             </p>
             <p class="hint">
                 {"XCS ist für die xTool M1 (10 W) voreingestellt. Der Browser kann nach der Erlaubnis für mehrere Downloads fragen; bitte beide Dateien zulassen."}

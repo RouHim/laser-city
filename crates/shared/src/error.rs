@@ -23,6 +23,10 @@ pub enum GeoError {
     NoLayersSelected,
     /// The frame consumes the entire requested output canvas.
     FrameExceedsCanvas,
+    /// A plaque offset is negative or not finite.
+    InvalidPlaqueOffsetYMm(f64),
+    /// A plaque offset would grow the plaque into or beyond the top frame.
+    PlaqueOffsetExceedsCanvas { value: f64, maximum: f64 },
     /// Serialization of an export document failed.
     ExportFailed(String),
     /// A map span in meters is not positive and finite.
@@ -62,6 +66,14 @@ impl fmt::Display for GeoError {
                 write!(f, "no layers selected: choose at least one layer")
             }
             Self::FrameExceedsCanvas => write!(f, "frame width leaves no interior canvas"),
+            Self::InvalidPlaqueOffsetYMm(value) => write!(
+                f,
+                "plaque offset {value} mm is invalid: must be nonnegative and finite"
+            ),
+            Self::PlaqueOffsetExceedsCanvas { value, maximum } => write!(
+                f,
+                "plaque offset {value} mm exceeds the dynamic maximum {maximum} mm"
+            ),
             Self::ExportFailed(reason) => write!(f, "export failed: {reason}"),
             Self::InvalidSpanM(span) => write!(
                 f,

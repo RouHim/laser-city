@@ -422,6 +422,7 @@ mod tests {
                 (0.0, 18.0),
                 (0.0, 0.0),
             ])],
+            plaque_cap_height_mm: None,
             warnings: Vec::new(),
             omitted_components: 0,
             bridge_count: 0,

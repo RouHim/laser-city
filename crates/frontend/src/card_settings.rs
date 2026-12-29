@@ -8,7 +8,8 @@ use leptos::prelude::*;
 
 use crate::model::{
     MAX_SPAN_M, derive_span_height_m, format_de_number, layer_label, parse_frame_width_mm,
-    parse_height_mm, parse_span_m, parse_width_factor, parse_width_mm, plaque_font_label,
+    parse_height_mm, parse_plaque_offset_y_mm, parse_span_m, parse_width_factor, parse_width_mm,
+    plaque_font_label,
 };
 
 const SPAN_PRESETS: [f64; 3] = [1000.0, 2000.0, 5000.0];
@@ -23,13 +24,14 @@ const FRAME_SIZE_PRESETS: [(f64, f64); 4] = [
 ];
 const WIDTH_FACTOR_PRESETS: [f64; 3] = [0.5, 1.0, 2.0];
 const FRAME_WIDTH_PRESETS: [f64; 3] = [3.0, 6.0, 10.0];
+const PLAQUE_OFFSET_PRESETS: [f64; 3] = [0.0, 5.0, 10.0];
 
 /// Numeric field with unit and preset buttons (segmented control).
 ///
 /// `parse` validates the raw input; invalid entries stay in the field
 /// and are shown as an error message elsewhere.
 #[component]
-fn NumberField(
+pub(crate) fn NumberField(
     aria_label: &'static str,
     unit: &'static str,
     input: RwSignal<String>,
@@ -80,6 +82,7 @@ pub fn SettingsCard(
     frame_width_input: RwSignal<String>,
     city_name_enabled: RwSignal<bool>,
     plaque_font: RwSignal<PlaqueFont>,
+    plaque_offset_y_input: RwSignal<String>,
 ) -> impl IntoView {
     view! {
         <section class="card">
@@ -259,8 +262,22 @@ pub fn SettingsCard(
                     />
                 </select>
             </label>
+            <NumberField
+                aria_label="Schild-Offset in Millimetern"
+                unit="mm"
+                input=plaque_offset_y_input
+                parse=parse_plaque_offset_y_mm
+                presets=PLAQUE_OFFSET_PRESETS
+                label="Schild nach oben"
+            />
             <p class="hint">
                 {"Nur der kurze Ortsname; keine GPS-Daten und keine ODbL-Attribution im Export. Stencil-Schriften halten die Innenflächen der Buchstaben von selbst verbunden, die klassische Serif braucht dünne Stege."}
+            </p>
+            <p class="hint">
+                {"Für den 3D-Druck (Annahme: 0,4-mm-Düse) werden etwa 5–6 mm Schrifthöhe und ungefähr 0,8 mm Strichstärke empfohlen. Die fett Stencil-Schrift bleibt Standard; bei kleiner Schrifthöhe zeigt die Vorschau einen Hinweis zum Probedruck."}
+            </p>
+            <p class="hint">
+                {"Der Offset verschiebt Schrift und obere Schildkante nach oben; das Schild bleibt unten durchgehend mit dem Rahmen verbunden. Ein Eintritt in den Kartenbereich wird angezeigt und kann Straßen, Gewässer oder Parks überdecken."}
             </p>
         </section>
     }

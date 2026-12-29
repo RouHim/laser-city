@@ -78,6 +78,9 @@ pub struct CutoutInput {
     pub city_name: Option<String>,
     /// Font of the city-name plaque outline text.
     pub plaque_font: PlaqueFont,
+    /// Upward offset of the plaque top and lettering in mm; the plaque
+    /// remains connected to the bottom canvas edge and grows by this amount.
+    pub plaque_offset_y_mm: f64,
 }
 
 impl CutoutInput {
@@ -92,6 +95,7 @@ impl CutoutInput {
             negative_paths: Vec::new(),
             city_name: None,
             plaque_font: PlaqueFont::default(),
+            plaque_offset_y_mm: 0.0,
         }
     }
 }
@@ -106,6 +110,8 @@ pub enum CutoutWarning {
     /// The name contains a character the embedded font cannot render;
     /// the plaque is omitted non-fatally.
     CityNameUnsupportedCharacter(char),
+    /// A positive offset moves the growing plaque into the inner map.
+    PlaqueEntersMap { offset_y_mm: f64 },
 }
 
 /// The generated physical geometry. Cut paths are closed MM rings; the
@@ -122,6 +128,8 @@ pub struct CutoutGeometry {
     pub backing_width_mm: f64,
     pub backing_height_mm: f64,
     pub backing_cut_paths: Vec<Vec<MmPoint>>,
+    /// Actual plaque cap height after shrink-to-fit, if a plaque was laid out.
+    pub plaque_cap_height_mm: Option<f64>,
     pub warnings: Vec<CutoutWarning>,
     pub omitted_components: usize,
     pub bridge_count: usize,
@@ -823,11 +831,15 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
     for path in &input.linear_paths {
         validate_dimension(path.width_mm)?;
     }
+    if !input.plaque_offset_y_mm.is_finite() || input.plaque_offset_y_mm < 0.0 {
+        return Err(GeoError::InvalidPlaqueOffsetYMm(input.plaque_offset_y_mm));
+    }
     let plaque = layout_plaque(input)?;
     let warnings = plaque
         .as_ref()
         .map(|layout| layout.warnings.clone())
         .unwrap_or_default();
+    let plaque_cap_height_mm = plaque.as_ref().and_then(|layout| layout.cap_height_mm);
     let frame_width_mm = input.frame_width_mm;
     if frame_width_mm * 2.0 >= input.width_mm || frame_width_mm * 2.0 >= input.height_mm {
         return Err(GeoError::FrameExceedsCanvas);
@@ -934,6 +946,7 @@ pub fn build_cutout(input: &CutoutInput) -> Result<CutoutGeometry, GeoError> {
         backing_width_mm,
         backing_height_mm,
         backing_cut_paths: vec![backing.outer],
+        plaque_cap_height_mm,
         warnings,
         omitted_components,
         bridge_count,
@@ -1022,6 +1035,47 @@ mod tests {
             ring.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
             ring.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
         )
+    }
+
+    fn point_in_ring(point: MmPoint, ring: &[MmPoint]) -> bool {
+        let mut inside = false;
+        for pair in ring.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if (a.y > point.y) != (b.y > point.y) {
+                let crossing_x = a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y);
+                if crossing_x > point.x {
+                    inside = !inside;
+                }
+            }
+        }
+        inside
+    }
+
+    fn point_in_polygon(point: MmPoint, polygon: &CutoutPolygon) -> bool {
+        point_in_ring(point, &polygon.outer)
+            && !polygon.holes.iter().any(|hole| point_in_ring(point, hole))
+    }
+
+    fn plaque_letter_bounds(geometry: &CutoutGeometry) -> Vec<(f64, f64, f64, f64)> {
+        let mut bounds: Vec<_> = geometry
+            .top_cut_paths
+            .iter()
+            .map(|ring| bounds(ring))
+            .filter(|(min_x, min_y, max_x, max_y)| {
+                max_x - min_x < 40.0
+                    && max_y - min_y < 20.0
+                    && *min_x > 20.0
+                    && *max_x < 180.0
+                    && *min_y > 40.0
+            })
+            .collect();
+        bounds.sort_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then_with(|| a.2.total_cmp(&b.2))
+                .then_with(|| a.3.total_cmp(&b.3))
+        });
+        bounds
     }
 
     fn sorted_waste_heights(geometry: &CutoutGeometry) -> Vec<f64> {
@@ -1369,6 +1423,117 @@ mod tests {
             letter_rings >= 5,
             "expected letter cut rings in the plaque zone, got {letter_rings}"
         );
+    }
+
+    #[test]
+    fn given_plaque_offset_when_building_cutout_then_plaque_grows_and_lettering_moves_up() {
+        let mut input = CutoutInput::new(200.0, 100.0);
+        input.city_name = Some("Berlin".to_string());
+        let baseline = build_cutout(&input).expect("baseline plaque");
+        input.plaque_offset_y_mm = 20.0;
+
+        let shifted = build_cutout(&input).expect("offset plaque");
+
+        assert_eq!(shifted.omitted_components, 0);
+        assert_eq!(
+            shifted.bridge_count, 0,
+            "the growing plaque needs no bridge"
+        );
+        assert_eq!(shifted.retained_polygons.len(), 1);
+        let center_of_extension = MmPoint { x: 100.0, y: 90.0 };
+        assert!(
+            shifted
+                .retained_polygons
+                .iter()
+                .any(|polygon| point_in_polygon(center_of_extension, polygon)),
+            "the plaque must remain continuous down to the bottom edge"
+        );
+        let baseline_letters = plaque_letter_bounds(&baseline);
+        let shifted_letters = plaque_letter_bounds(&shifted);
+        assert_eq!(baseline_letters.len(), shifted_letters.len());
+        assert!(!baseline_letters.is_empty());
+        for (before, after) in baseline_letters.iter().zip(&shifted_letters) {
+            assert!((before.0 - after.0).abs() < 0.002, "{before:?} {after:?}");
+            assert!((before.2 - after.2).abs() < 0.002, "{before:?} {after:?}");
+            assert!(
+                (after.1 - (before.1 - 20.0)).abs() < 0.002,
+                "{before:?} {after:?}"
+            );
+            assert!(
+                (after.3 - (before.3 - 20.0)).abs() < 0.002,
+                "{before:?} {after:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_invalid_plaque_offset_when_building_cutout_then_input_is_rejected() {
+        for value in [-0.1, f64::NAN, f64::INFINITY] {
+            let mut input = CutoutInput::new(200.0, 100.0);
+            input.city_name = Some("Berlin".to_string());
+            input.plaque_offset_y_mm = value;
+
+            assert!(
+                matches!(
+                    build_cutout(&input),
+                    Err(GeoError::InvalidPlaqueOffsetYMm(_))
+                ),
+                "{value} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn given_excessive_plaque_offset_when_building_cutout_then_dynamic_maximum_is_actionable() {
+        let mut input = CutoutInput::new(200.0, 100.0);
+        input.city_name = Some("Berlin".to_string());
+        input.plaque_offset_y_mm = 1_000.0;
+
+        let error = build_cutout(&input).expect_err("excessive offset must fail");
+        let maximum = match error {
+            GeoError::PlaqueOffsetExceedsCanvas { value, maximum } => {
+                assert_eq!(value, 1_000.0);
+                maximum
+            }
+            other => panic!("unexpected error: {other:?}"),
+        };
+        assert!(maximum > 0.0 && maximum < 100.0);
+
+        input.plaque_offset_y_mm = maximum;
+        let at_maximum = build_cutout(&input).expect("the exact maximum remains printable");
+        for ring in &at_maximum.top_cut_paths {
+            for point in ring {
+                assert!(point.y >= -0.001 && point.y <= 100.001);
+            }
+        }
+        input.plaque_offset_y_mm = maximum + 0.01;
+        assert!(matches!(
+            build_cutout(&input),
+            Err(GeoError::PlaqueOffsetExceedsCanvas { .. })
+        ));
+    }
+
+    #[test]
+    fn given_offset_entering_inner_map_when_building_cutout_then_warning_is_nonfatal() {
+        let mut input = CutoutInput::new(200.0, 100.0);
+        input.city_name = Some("Berlin".to_string());
+        input.frame_width_mm = 10.0;
+        input.plaque_offset_y_mm = 0.1;
+        let before_entering = build_cutout(&input).expect("small offset");
+        assert!(
+            !before_entering
+                .warnings
+                .iter()
+                .any(|warning| matches!(warning, CutoutWarning::PlaqueEntersMap { .. }))
+        );
+
+        input.plaque_offset_y_mm = 1.0;
+        let entering = build_cutout(&input).expect("map overlap is nonfatal");
+        assert!(entering.warnings.iter().any(|warning| matches!(
+            warning,
+            CutoutWarning::PlaqueEntersMap { offset_y_mm } if *offset_y_mm == 1.0
+        )));
+        assert_eq!(entering.omitted_components, 0);
     }
 
     #[test]

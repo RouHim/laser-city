@@ -46,6 +46,9 @@ pub fn App() -> impl IntoView {
     let city_name_enabled = RwSignal::new(defaults.city_name_enabled);
     let plaque_font = RwSignal::new(defaults.plaque_font);
     let material_id = RwSignal::new(Some(defaults.material_id));
+    let thickness_input = RwSignal::new(format_de_number(defaults.thickness_mm));
+    let mirror_stl = RwSignal::new(defaults.mirror_stl);
+    let plaque_offset_y_input = RwSignal::new(format_de_number(defaults.plaque_offset_y_mm));
     let map_state = RwSignal::new(MapState::Idle);
     let preview_mode = RwSignal::new(PreviewMode::TwoD);
     let request_gate = Rc::new(RequestGate::default());
@@ -78,6 +81,9 @@ pub fn App() -> impl IntoView {
         city_name_enabled.set(config.city_name_enabled);
         plaque_font.set(config.plaque_font);
         material_id.set(Some(config.material_id));
+        thickness_input.set(format_de_number(config.thickness_mm));
+        mirror_stl.set(config.mirror_stl);
+        plaque_offset_y_input.set(format_de_number(config.plaque_offset_y_mm));
         Ok(())
     };
 
@@ -224,6 +230,9 @@ pub fn App() -> impl IntoView {
         let current_city_name = city_name_enabled.get();
         let current_plaque_font = plaque_font.get();
         let current_material = material_id.get();
+        let thickness_raw = thickness_input.get();
+        let current_mirror_stl = mirror_stl.get();
+        let plaque_offset_y_raw = plaque_offset_y_input.get();
 
         if first_url_update.replace(false) {
             return;
@@ -245,6 +254,9 @@ pub fn App() -> impl IntoView {
             current_city_name,
             current_plaque_font,
             current_material,
+            &thickness_raw,
+            current_mirror_stl,
+            &plaque_offset_y_raw,
         ) else {
             return;
         };
@@ -280,6 +292,9 @@ pub fn App() -> impl IntoView {
         let city_name = city_name_enabled.get();
         let current_plaque_font = plaque_font.get();
         let material = material_id.get();
+        let thickness_raw = thickness_input.get();
+        let current_mirror_stl = mirror_stl.get_untracked();
+        let plaque_offset_y_raw = plaque_offset_y_input.get();
         let plan = map_state.with(|state| {
             plan_preview(
                 current_place.as_ref(),
@@ -290,6 +305,8 @@ pub fn App() -> impl IntoView {
                 &current_enabled,
                 &width_factor_raw,
                 &frame_width_raw,
+                &thickness_raw,
+                &plaque_offset_y_raw,
             )
         });
         match plan {
@@ -304,18 +321,23 @@ pub fn App() -> impl IntoView {
                     if !gate.is_current(request_id) {
                         return;
                     }
+                    // The effect tracks map_state above; this gated future
+                    // reads only the latest snapshot without subscribing again.
                     let input = collect_cutout_export_input(
                         current_place.as_ref(),
                         &width_raw,
                         &span_width_raw,
                         &height_raw,
-                        &map_state.get(),
+                        &map_state.get_untracked(),
                         &current_enabled,
                         &width_factor_raw,
                         &frame_width_raw,
                         city_name,
                         current_plaque_font,
                         material,
+                        &thickness_raw,
+                        current_mirror_stl,
+                        &plaque_offset_y_raw,
                     );
                     let next = match input.and_then(|input| build_cutout_preview(&input)) {
                         Ok(data) => PreviewState::Ready(data),
@@ -349,6 +371,7 @@ pub fn App() -> impl IntoView {
                         frame_width_input=frame_width_input
                         city_name_enabled=city_name_enabled
                         plaque_font=plaque_font
+                        plaque_offset_y_input=plaque_offset_y_input
                     />
                     <ExportCard
                         place=place
@@ -362,6 +385,9 @@ pub fn App() -> impl IntoView {
                         city_name_enabled=city_name_enabled
                         plaque_font=plaque_font
                         material_id=material_id
+                        thickness_input=thickness_input
+                        mirror_stl=mirror_stl
+                        plaque_offset_y_input=plaque_offset_y_input
                         preview=preview.read_only()
                     />
                 </div>

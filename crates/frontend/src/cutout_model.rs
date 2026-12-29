@@ -15,7 +15,8 @@ use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
 
 use crate::dto::WayDto;
 use crate::model::{
-    ExportInput, PreviewData, build_canvas, build_layer_paths, geo_error_message, way_coordinates,
+    ExportInput, PreviewData, build_canvas, build_layer_paths, effective_thickness_mm,
+    format_de_number, geo_error_message, material_thickness_warning, way_coordinates,
 };
 
 fn is_closed(path: &[MmPoint]) -> bool {
@@ -48,6 +49,7 @@ pub fn build_cutout_input(input: &ExportInput, canvas: &MmCanvas) -> Result<Cuto
     cutout.frame_width_mm = input.frame_width_mm;
     cutout.city_name = input.city_name.clone();
     cutout.plaque_font = input.plaque_font;
+    cutout.plaque_offset_y_mm = input.plaque_offset_y_mm;
     for layer_data in &input.response.layers {
         if !input.enabled.contains(&layer_data.layer) {
             continue;
@@ -129,9 +131,38 @@ pub fn warning_messages(geometry: &CutoutGeometry) -> Vec<String> {
                     "Der Stadtname enthält das Zeichen „{character}“, das die eingebettete Schrift nicht unterstützt; das Schild wird weggelassen. Bitte einen anderen Namen wählen."
                 ));
             }
+            CutoutWarning::PlaqueEntersMap { offset_y_mm } => {
+                messages.push(format!(
+                    "Der Schild-Offset von {} mm verschiebt das Schild in den Kartenbereich. Straßen, Gewässer oder Parks können überdeckt werden; bitte Offset oder Ausschnitt prüfen.",
+                    format_de_number(*offset_y_mm)
+                ));
+            }
         }
     }
     messages
+}
+
+/// Combines geometry warnings with advisories that depend on export input.
+pub fn export_warning_messages(input: &ExportInput, geometry: &CutoutGeometry) -> Vec<String> {
+    let mut messages = warning_messages(geometry);
+    if let Some(warning) = material_thickness_warning(input.material.as_ref(), input.thickness_mm) {
+        messages.push(warning);
+    }
+    messages
+}
+
+/// Conservative FDM advisory, not a measurement or a print guarantee.
+pub fn print_warning_messages(geometry: &CutoutGeometry) -> Vec<String> {
+    let Some(cap_height_mm) = geometry.plaque_cap_height_mm else {
+        return Vec::new();
+    };
+    if cap_height_mm >= 5.0 {
+        return Vec::new();
+    }
+    let cap_height_label = format!("{cap_height_mm:.1}").replace('.', ",");
+    vec![format!(
+        "Die Schrift ist nur {cap_height_label} mm hoch. Für den 3D-Druck werden bei einer 0,4-mm-Düse etwa 5–6 mm Schrifthöhe und ungefähr 0,8 mm Strichstärke empfohlen (Annahme, keine Vermessung der Schrift); bitte einen Probedruck machen."
+    )]
 }
 
 /// Builds the live physical preview from the same input used for export.
@@ -146,22 +177,15 @@ pub fn build_cutout_preview(input: &ExportInput) -> Result<PreviewData, String> 
         .filter(|layer| !matches!(layer.style.layer, Layer::Cutout))
         .map(|layer| layer.paths.len())
         .sum();
-    let top_thickness_mm = input
-        .material
-        .as_ref()
-        .map(|material| material.thickness_mm)
-        .or_else(|| find_material(1).map(|material| material.thickness_mm))
-        .ok_or_else(|| {
-            "Das Standardmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
-                .to_string()
-        })?;
+    let top_thickness_mm = effective_thickness_mm(input)?;
     let backing_thickness_mm = find_material(1424)
         .map(|material| material.thickness_mm)
         .ok_or_else(|| {
             "Das Rückseitenmaterial wurde nicht gefunden. Bitte die Anwendung neu starten."
                 .to_string()
         })?;
-    let warnings = warning_messages(&geometry);
+    let mut warnings = export_warning_messages(input, &geometry);
+    warnings.extend(print_warning_messages(&geometry));
     Ok(PreviewData {
         svg,
         width_mm: canvas.width_mm(),
@@ -202,6 +226,9 @@ mod tests {
             city_name: Some("Berlin".to_string()),
             plaque_font: PlaqueFont::default(),
             material: None,
+            thickness_mm: 3.0,
+            mirror_stl: false,
+            plaque_offset_y_mm: 0.0,
         }
     }
 
@@ -386,6 +413,114 @@ mod tests {
             messages
                 .iter()
                 .any(|message| message.contains("1 nicht verbundene Teile"))
+        );
+    }
+
+    #[test]
+    fn given_mirror_stl_when_building_preview_then_preview_is_not_mirrored() {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        let normal = build_cutout_preview(&input).expect("normal preview");
+        input.mirror_stl = true;
+
+        let mirrored = build_cutout_preview(&input).expect("mirror flag preview");
+
+        assert_eq!(normal.svg, mirrored.svg);
+        assert_eq!(normal.geometry.as_ref(), mirrored.geometry.as_ref());
+    }
+
+    #[test]
+    fn given_plaque_offset_when_building_preview_then_geometry_and_warning_update() {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        let baseline = build_cutout_preview(&input).expect("baseline preview");
+        input.plaque_offset_y_mm = 20.0;
+
+        let shifted = build_cutout_preview(&input).expect("offset preview");
+
+        assert_ne!(baseline.svg, shifted.svg);
+        assert_ne!(baseline.geometry.as_ref(), shifted.geometry.as_ref());
+        assert!(
+            shifted
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("Kartenbereich"))
+        );
+        let baseline_meshes = laser_city_shared::preview_mesh::build_preview_meshes(
+            &baseline.geometry,
+            baseline.top_thickness_mm,
+            baseline.backing_thickness_mm,
+        )
+        .expect("baseline meshes");
+        let shifted_meshes = laser_city_shared::preview_mesh::build_preview_meshes(
+            &shifted.geometry,
+            shifted.top_thickness_mm,
+            shifted.backing_thickness_mm,
+        )
+        .expect("offset meshes");
+        assert_ne!(baseline_meshes.top, shifted_meshes.top);
+    }
+
+    #[test]
+    fn given_small_cap_height_when_building_preview_then_print_advisory_has_real_dimensions() {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        input.width_mm = 100.0;
+        input.height_mm = 100.0;
+
+        let preview = build_cutout_preview(&input).expect("small but valid preview");
+
+        assert!(
+            preview
+                .geometry
+                .plaque_cap_height_mm
+                .is_some_and(|value| (value - 2.8).abs() < 0.000_001)
+        );
+        let warning = preview
+            .warnings
+            .iter()
+            .find(|warning| warning.contains("3D-Druck"))
+            .expect("small text needs a print advisory");
+        assert!(warning.contains("2,8 mm"), "{warning}");
+        assert!(warning.contains("0,4-mm-Düse"), "{warning}");
+        assert!(warning.contains("Annahme"), "{warning}");
+    }
+
+    #[test]
+    fn given_excessive_plaque_offset_when_building_preview_then_german_maximum_is_actionable() {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        input.plaque_offset_y_mm = 1_000.0;
+
+        let message = build_cutout_preview(&input).expect_err("excessive offset");
+
+        assert!(message.contains("Schild-Offset"), "{message}");
+        assert!(message.contains("maximal"), "{message}");
+        assert!(message.contains("mm"), "{message}");
+    }
+
+    #[test]
+    fn given_manual_thickness_when_building_preview_then_top_uses_manual_and_backing_stays_fixed() {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        input.thickness_mm = 4.25;
+
+        let preview = build_cutout_preview(&input).expect("manual-thickness preview");
+
+        assert_eq!(preview.top_thickness_mm, 4.25);
+        assert_eq!(preview.backing_thickness_mm, 3.5);
+    }
+
+    #[test]
+    fn given_material_thickness_mismatch_when_building_preview_then_warning_preserves_manual_value()
+    {
+        let mut input = input(MapResponse { layers: Vec::new() });
+        input.material = find_material(174);
+        input.thickness_mm = 4.25;
+
+        let preview = build_cutout_preview(&input).expect("mismatched but valid preview");
+
+        assert_eq!(preview.top_thickness_mm, 4.25);
+        assert!(
+            preview
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("weicht vom Katalogwert 1,5 mm"))
         );
     }
 

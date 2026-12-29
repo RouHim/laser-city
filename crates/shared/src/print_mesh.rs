@@ -570,6 +570,7 @@ mod tests {
             backing_width_mm: width_mm - 2.0,
             backing_height_mm: height_mm - 2.0,
             backing_cut_paths: Vec::new(),
+            plaque_cap_height_mm: None,
             warnings: Vec::new(),
             omitted_components: 0,
             bridge_count: 0,

@@ -44,6 +44,12 @@ pub(crate) fn geo_error_message(error: &GeoError) -> String {
             "Bitte Ausgabebreite vergrößern oder Rahmenbreite verringern."
         )
         .to_string(),
+        GeoError::InvalidPlaqueOffsetYMm(value) => format!(
+            "Schild-Offset {value} mm ist ungültig: bitte eine nichtnegative endliche Zahl eingeben."
+        ),
+        GeoError::PlaqueOffsetExceedsCanvas { value, maximum } => format!(
+            "Schild-Offset {value} mm ist zu groß: maximal {maximum} mm für dieses Schild. Bitte Offset verringern oder Ausgabehöhe beziehungsweise Schriftgröße anpassen."
+        ),
         GeoError::ExportFailed(reason) => format!("Export fehlgeschlagen: {reason}"),
         GeoError::InvalidSpanM(span) => {
             format!("Ausschnitt-Größe {span} m ist ungültig: bitte eine positive Zahl eingeben.")
@@ -95,6 +101,14 @@ mod tests {
             ),
             (GeoError::NoLayersSelected, "Keine Layer"),
             (GeoError::FrameExceedsCanvas, "Rahmen"),
+            (GeoError::InvalidPlaqueOffsetYMm(-0.1), "Schild-Offset"),
+            (
+                GeoError::PlaqueOffsetExceedsCanvas {
+                    value: 1000.0,
+                    maximum: 84.136,
+                },
+                "maximal",
+            ),
             (GeoError::ExportFailed("xyz".to_string()), "Export"),
             (GeoError::InvalidSpanM(0.0), "Ausschnitt"),
         ];
@@ -122,6 +136,11 @@ mod tests {
             },
             GeoError::NoLayersSelected,
             GeoError::FrameExceedsCanvas,
+            GeoError::InvalidPlaqueOffsetYMm(-0.1),
+            GeoError::PlaqueOffsetExceedsCanvas {
+                value: 1000.0,
+                maximum: 84.136,
+            },
             GeoError::InvalidSpanM(0.0),
             GeoError::GeometryBudgetExceeded("test"),
         ];
