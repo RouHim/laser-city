@@ -5,7 +5,7 @@
 //! wrapper; the file builder is natively testable.
 
 use laser_city_shared::cutout_export::{backing_sheet, top_sheet};
-use laser_city_shared::cutout_geometry::build_cutout;
+use laser_city_shared::cutout_geometry::{CutoutGeometry, build_cutout};
 use laser_city_shared::material::{XcsMaterial, find_material};
 use laser_city_shared::print_mesh::build_print_mesh;
 use laser_city_shared::stl_writer::write_binary_stl;
@@ -13,9 +13,11 @@ use laser_city_shared::svg_generator::{SvgOptions, generate_svg};
 use laser_city_shared::xcs_writer::{UuidIdSource, XcsOptions, generate_xcs};
 use laser_city_shared::xs_writer::generate_xs;
 
-use crate::cutout_model::{build_cutout_input, warning_messages};
+use crate::cutout_model::{build_cutout_input, export_warning_messages, print_warning_messages};
 use crate::download::download_binary_file;
-use crate::model::{ExportInput, build_canvas, file_stem, geo_error_message};
+use crate::model::{
+    ExportInput, build_canvas, effective_thickness_mm, file_stem, geo_error_message,
+};
 
 /// File formats supported by the physical two-sheet export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,14 +74,16 @@ fn export_file(
     }
 }
 
-/// Resolves the top-sheet material: the chosen one or the default ID 1.
+/// Resolves the top-sheet material and applies the manual thickness while
+/// preserving the selected material's ID and cutting parameters.
 fn top_material(input: &ExportInput) -> Result<XcsMaterial, String> {
-    match &input.material {
-        Some(material) => Ok(material.clone()),
-        None => {
-            find_material(1).ok_or_else(|| "Das Standardmaterial wurde nicht gefunden.".to_string())
-        }
-    }
+    let mut material = match &input.material {
+        Some(material) => material.clone(),
+        None => find_material(1)
+            .ok_or_else(|| "Das Standardmaterial wurde nicht gefunden.".to_string())?,
+    };
+    material.thickness_mm = effective_thickness_mm(input)?;
+    Ok(material)
 }
 
 /// Builds both files without browser I/O, so all format contracts are
@@ -94,7 +98,7 @@ pub fn build_export_pair(
     let geometry = build_cutout(&cutout_input).map_err(|error| geo_error_message(&error))?;
     let top = top_sheet(&canvas, &geometry).map_err(|error| geo_error_message(&error))?;
     let backing = backing_sheet(&geometry).map_err(|error| geo_error_message(&error))?;
-    let warnings = warning_messages(&geometry);
+    let warnings = export_warning_messages(input, &geometry);
     let stem = file_stem(&input.place_name);
 
     let (top_content, backing_content) = match format {
@@ -172,23 +176,52 @@ pub struct StlExport {
     pub warnings: Vec<String>,
 }
 
-/// Builds the binary STL of the top sheet extruded to the selected
-/// top-material thickness, without browser I/O.
+/// Mirrors only the geometry consumed by the print-mesher. The mesher
+/// re-normalizes ring orientation and triangle winding afterwards.
+fn mirrored_print_geometry(geometry: &CutoutGeometry) -> CutoutGeometry {
+    let mut mirrored = geometry.clone();
+    for polygon in &mut mirrored.retained_polygons {
+        for point in &mut polygon.outer {
+            point.x = geometry.width_mm - point.x;
+        }
+        for hole in &mut polygon.holes {
+            for point in hole {
+                point.x = geometry.width_mm - point.x;
+            }
+        }
+    }
+    mirrored
+}
+
+/// Builds the binary STL of the top sheet extruded to the manual
+/// thickness, without browser I/O.
 pub fn build_stl_export(input: &ExportInput) -> Result<StlExport, String> {
     let canvas = build_canvas(&input.bbox, input.width_mm, input.height_mm)?;
     let cutout_input = build_cutout_input(input, &canvas)?;
     let geometry = build_cutout(&cutout_input).map_err(|error| geo_error_message(&error))?;
-    let thickness_mm = top_material(input)?.thickness_mm;
+    let geometry = if input.mirror_stl {
+        mirrored_print_geometry(&geometry)
+    } else {
+        geometry
+    };
+    let thickness_mm = effective_thickness_mm(input)?;
     let mesh =
         build_print_mesh(&geometry, thickness_mm).map_err(|error| geo_error_message(&error))?;
+    let mut warnings = export_warning_messages(input, &geometry);
+    warnings.extend(print_warning_messages(&geometry));
     let stem = file_stem(&input.place_name);
+    let suffix = if input.mirror_stl {
+        "top-mirrored"
+    } else {
+        "top"
+    };
     Ok(StlExport {
         file: CutoutExportFile {
-            filename: format!("{stem}-top.stl"),
+            filename: format!("{stem}-{suffix}.stl"),
             content: write_binary_stl(&mesh.triangles),
             mime_type: "model/stl",
         },
-        warnings: warning_messages(&geometry),
+        warnings,
     })
 }
 
@@ -246,6 +279,9 @@ mod tests {
             city_name: None,
             plaque_font: PlaqueFont::default(),
             material: None,
+            thickness_mm: 3.0,
+            mirror_stl: false,
+            plaque_offset_y_mm: 0.0,
         }
     }
 
@@ -303,6 +339,41 @@ mod tests {
         }
     }
 
+    fn laser_plane_thickness(bytes: &[u8]) -> f64 {
+        let document: serde_json::Value =
+            serde_json::from_slice(bytes).expect("XCS document is JSON");
+        document["device"]["data"]["value"][0][1]["data"]["LASER_PLANE"]["thickness"]
+            .as_f64()
+            .expect("numeric LASER_PLANE thickness")
+    }
+
+    #[test]
+    fn given_manual_thickness_when_building_xcs_then_only_top_thickness_changes() {
+        let mut input = text_only_input();
+        input.thickness_mm = 4.25;
+
+        let pair = build_export_pair(&input, CutoutExportFormat::Xcs, 0).expect("XCS pair");
+
+        assert_eq!(laser_plane_thickness(&pair.top.content), 4.25);
+        assert_eq!(laser_plane_thickness(&pair.backing.content), 3.5);
+    }
+
+    #[test]
+    fn given_material_thickness_mismatch_when_building_pair_then_warning_is_returned() {
+        let mut input = text_only_input();
+        input.material = find_material(174);
+        input.thickness_mm = 4.25;
+
+        let pair = build_export_pair(&input, CutoutExportFormat::Xcs, 0).expect("XCS pair");
+
+        assert!(
+            pair.warnings
+                .iter()
+                .any(|warning| warning.contains("Der manuelle Wert wird verwendet"))
+        );
+        assert_eq!(laser_plane_thickness(&pair.top.content), 4.25);
+    }
+
     #[test]
     fn given_overlong_city_name_when_building_pair_then_warning_is_returned_without_plaque() {
         let mut input = text_only_input();
@@ -340,6 +411,92 @@ mod tests {
     }
 
     #[test]
+    fn given_plaque_offset_when_building_exports_then_laser_and_stl_use_the_same_geometry() {
+        let mut input = text_only_input();
+        let normal_pair =
+            build_export_pair(&input, CutoutExportFormat::Svg, 0).expect("baseline pair");
+        let normal_stl = build_stl_export(&input).expect("baseline STL");
+        input.plaque_offset_y_mm = 20.0;
+
+        let shifted_pair =
+            build_export_pair(&input, CutoutExportFormat::Svg, 0).expect("offset pair");
+        let shifted_stl = build_stl_export(&input).expect("offset STL");
+
+        assert_ne!(normal_pair.top.content, shifted_pair.top.content);
+        assert_ne!(normal_stl.file.content, shifted_stl.file.content);
+        assert!(
+            shifted_pair
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("Kartenbereich"))
+        );
+        assert!(
+            shifted_stl
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("Kartenbereich"))
+        );
+        assert_eq!(stl_axis_bounds(&shifted_stl.file.content, 0), (0.0, 200.0));
+        assert_eq!(stl_axis_bounds(&shifted_stl.file.content, 1), (0.0, 100.0));
+    }
+
+    fn stl_vertices(bytes: &[u8]) -> Vec<[f32; 3]> {
+        let count = u32::from_le_bytes(bytes[80..84].try_into().expect("count")) as usize;
+        let mut vertices = Vec::with_capacity(count * 3);
+        for index in 0..count {
+            let base = 84 + 50 * index;
+            for vertex in 0..3 {
+                let offset = base + 12 + 12 * vertex;
+                vertices.push([
+                    f32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("x bytes")),
+                    f32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().expect("y bytes")),
+                    f32::from_le_bytes(bytes[offset + 8..offset + 12].try_into().expect("z bytes")),
+                ]);
+            }
+        }
+        vertices
+    }
+
+    #[test]
+    fn given_mirror_stl_when_building_export_then_x_is_mirrored_and_mesh_stays_valid() {
+        let mut input = text_only_input();
+        let normal = build_stl_export(&input).expect("normal STL export");
+        input.mirror_stl = true;
+
+        let mirrored = build_stl_export(&input).expect("mirrored STL export");
+
+        assert_eq!(mirrored.file.filename, "berlin-top-mirrored.stl");
+        assert_ne!(normal.file.content, mirrored.file.content);
+        assert_eq!(stl_axis_bounds(&mirrored.file.content, 0), (0.0, 200.0));
+        assert_eq!(stl_axis_bounds(&mirrored.file.content, 1), (0.0, 100.0));
+        assert_eq!(stl_axis_bounds(&mirrored.file.content, 2), (0.0, 3.0));
+        let normal_vertices = stl_vertices(&normal.file.content);
+        let mirrored_vertices = stl_vertices(&mirrored.file.content);
+        assert!(!normal_vertices.is_empty());
+        for vertex in normal_vertices {
+            let expected = [200.0 - vertex[0], vertex[1], vertex[2]];
+            assert!(
+                mirrored_vertices.iter().any(|candidate| {
+                    (0..3).all(|axis| (candidate[axis] - expected[axis]).abs() < 0.002)
+                }),
+                "missing mirrored vertex {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_mirror_stl_when_building_laser_pair_then_files_are_unchanged() {
+        let mut input = text_only_input();
+        let normal = build_export_pair(&input, CutoutExportFormat::Svg, 0).expect("normal pair");
+        input.mirror_stl = true;
+
+        let mirrored =
+            build_export_pair(&input, CutoutExportFormat::Svg, 0).expect("mirrored pair");
+
+        assert_eq!(normal, mirrored);
+    }
+
+    #[test]
     fn given_text_only_input_when_building_stl_then_single_top_file_with_default_thickness() {
         let export = build_stl_export(&text_only_input()).expect("STL export");
 
@@ -347,8 +504,8 @@ mod tests {
         assert_eq!(export.file.mime_type, "model/stl");
         let bytes = &export.file.content;
         assert!(bytes.len() > 84, "STL needs at least one triangle");
-        // Default material ID 1 is 3 mm linden plywood; z vertices are
-        // constructed as exact literals, so the bounds are exact.
+        // The default manual value is 3 mm; z vertices are constructed
+        // as exact literals, so the bounds are exact.
         assert_eq!(stl_axis_bounds(bytes, 2), (0.0, 3.0));
         // The output dimensions are the requested canvas size.
         let (min_x, max_x) = stl_axis_bounds(bytes, 0);
@@ -358,12 +515,40 @@ mod tests {
     }
 
     #[test]
-    fn given_chosen_material_when_building_stl_then_thickness_follows_the_material() {
+    fn given_chosen_material_when_building_stl_then_manual_thickness_is_independent() {
         let mut input = text_only_input();
         input.material = find_material(174); // 1.5 mm dog tag
+        input.thickness_mm = 3.0;
 
         let export = build_stl_export(&input).expect("STL export");
 
-        assert_eq!(stl_axis_bounds(&export.file.content, 2), (0.0, 1.5));
+        assert_eq!(stl_axis_bounds(&export.file.content, 2), (0.0, 3.0));
+    }
+
+    #[test]
+    fn given_small_cap_height_when_building_stl_then_print_advisory_is_nonfatal() {
+        let mut input = text_only_input();
+        input.width_mm = 100.0;
+        input.height_mm = 100.0;
+
+        let export = build_stl_export(&input).expect("small text remains exportable");
+
+        assert!(
+            export
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("2,8 mm") && warning.contains("Probedruck"))
+        );
+        assert_eq!(stl_axis_bounds(&export.file.content, 2), (0.0, 3.0));
+    }
+
+    #[test]
+    fn given_manual_thickness_when_building_stl_then_export_uses_the_manual_value() {
+        let mut input = text_only_input();
+        input.thickness_mm = 4.25;
+
+        let export = build_stl_export(&input).expect("STL export");
+
+        assert_eq!(stl_axis_bounds(&export.file.content, 2), (0.0, 4.25));
     }
 }

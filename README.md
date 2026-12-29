@@ -18,7 +18,7 @@
 
 laser-city fetches map data from OpenStreetMap for a place you search for. It projects the selected layers onto a millimeter canvas, turns linear ways into physical webs and closed buildings/parks into solid islands, and builds the cut complement with a live preview of exactly what gets exported.
 
-Every export contains two independent documents: a top sheet (default 3 mm linden plywood, material ID 1) and a cut-only backing sheet (corrugated cardboard, material ID 1424, 1 mm smaller per side). Linear layers become webs, short gaps are bridged, and unreachable components are reported in the preview. An optional city name is engraved in the lower frame; GPS data and ODbL text are not included in the private export files.
+Laser pair exports contain two independent documents: a top sheet (default 3 mm linden plywood, material ID 1) and a cut-only backing sheet (corrugated cardboard, material ID 1424, 1 mm smaller per side). The top-sheet thickness is one manual mm value; choosing a catalog material only supplies an overridable preset. Linear layers become webs, short gaps are bridged, and unreachable components are reported in the preview. An optional city name is cut into the lower frame and can be moved upward with a continuous plaque extension; GPS data and ODbL text are not included in the private export files.
 
 ## Features
 
@@ -27,11 +27,11 @@ Every export contains two independent documents: a top sheet (default 3 mm linde
 - Five toggleable layers: roads, water, buildings, parks, railways
 - Adjustable 2–10 mm cut frame (3 mm default), with no hatch or frame engraving
 - Physical webs with adjustable 0.8–2.0 mm width (1.2 mm default)
-- Optional city name only, centered in the lower frame
-- Live preview with bridge, omitted-component and city-name warnings
+- Optional city name only, centered in the lower frame with an adjustable upward offset
+- Live preview with bridge, omitted-component, city-name, material-mismatch and small-print warnings
 - Pair export as .xcs, .xs (xTool Studio 1.7+) or SVG, with distinct top/backing filenames
-- STL export of the top sheet for 3D printing (binary STL in mm, extruded to the selected top-material thickness; the picture frame's backing board provides the contrast)
-- Top-material picker with the xTool M1 catalog and fixed corrugated-cardboard backing
+- STL export of the top sheet for 3D printing (binary STL in mm, using the manual thickness; optional horizontal mirror with a distinct `*-top-mirrored.stl` filename; the picture frame's backing board provides the contrast)
+- Top-material picker with the xTool M1 catalog, an overridable thickness preset and fixed corrugated-cardboard backing
 - Output size 100 to 1000 mm in width and height, with common picture-frame presets (300×200, 400×300, 500×400, 700×500 mm)
 - German UI, light and dark mode
 
@@ -99,6 +99,7 @@ Regional mirrors must only be used for excerpts inside their coverage. For examp
 - .xcs is the legacy format. xTool Studio 1.7+ opens it but shows a legacy banner and saves as .xs. Use .xs for current Studio versions.
 - The material catalog covers the xTool M1. Other machines show "Unknown Material" until their catalog is added.
 - SVG files use Studio's vector/image import and do not carry the XCS/XS material and operation profiles; check Cut/Score assignments before processing. Web stability, kerf and city-name legibility still require a real material test.
+- Small-text print warnings use an explicit 0.4 mm nozzle / approximately 0.8 mm stroke rule of thumb, not a measurement or guarantee for the selected font; make a test print.
 - Public Overpass instances can be overloaded (HTTP 502 or 504) or occasionally return an error page with HTTP 200. The app detects these responses, retries transient failures and fails over. If every configured mirror fails, it shows an actionable error; add another instance to `LASER_CITY_OVERPASS_URL` as a further fallback.
 
 ## Resources

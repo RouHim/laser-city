@@ -29,6 +29,8 @@ pub(crate) struct PlaqueLayout {
     pub(crate) rect: Option<CutoutPolygon>,
     pub(crate) ink: Vec<CutoutPolygon>,
     pub(crate) warnings: Vec<CutoutWarning>,
+    /// Actual cap height after the existing shrink-to-fit pass.
+    pub(crate) cap_height_mm: Option<f64>,
 }
 
 fn omitted(warning: CutoutWarning) -> Option<PlaqueLayout> {
@@ -36,6 +38,7 @@ fn omitted(warning: CutoutWarning) -> Option<PlaqueLayout> {
         rect: None,
         ink: Vec::new(),
         warnings: vec![warning],
+        cap_height_mm: None,
     })
 }
 
@@ -175,7 +178,18 @@ pub(crate) fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>,
     }
 
     let plaque_left = (input.width_mm - plaque_width_mm) / 2.0;
-    let plaque_top = input.height_mm - plaque_height_mm;
+    let baseline_plaque_top = input.height_mm - plaque_height_mm;
+    let plaque_offset_y_mm = input.plaque_offset_y_mm;
+    // Keep the top frame intact. The lower edge stays on the canvas, so
+    // the maximum is derived from the actual (possibly shrunk) plaque.
+    let maximum_offset_y_mm = (input.height_mm - frame_width_mm - plaque_height_mm).max(0.0);
+    if plaque_offset_y_mm > maximum_offset_y_mm + 0.000_001 {
+        return Err(GeoError::PlaqueOffsetExceedsCanvas {
+            value: plaque_offset_y_mm,
+            maximum: maximum_offset_y_mm,
+        });
+    }
+    let plaque_top = baseline_plaque_top - plaque_offset_y_mm;
     let rect = rectangle_polygon(
         plaque_left,
         plaque_top,
@@ -183,10 +197,24 @@ pub(crate) fn layout_plaque(input: &CutoutInput) -> Result<Option<PlaqueLayout>,
         input.height_mm,
     );
     let offset_x = plaque_left + plaque_width_mm / 2.0 - (min_x + max_x) / 2.0;
-    let offset_y = plaque_top + plaque_height_mm / 2.0 - (min_y + max_y) / 2.0;
+    // Keep the lettering at the same padding below the moving top edge;
+    // the additional rectangle height remains below it as a continuous
+    // connection to the bottom frame.
+    let ink_center_y = baseline_plaque_top + plaque_height_mm / 2.0 - plaque_offset_y_mm;
+    let offset_y = ink_center_y - (min_y + max_y) / 2.0;
+    let enters_inner_map =
+        plaque_offset_y_mm > 0.0 && plaque_top < input.height_mm - frame_width_mm - 0.000_001;
+    let warnings = if enters_inner_map {
+        vec![CutoutWarning::PlaqueEntersMap {
+            offset_y_mm: plaque_offset_y_mm,
+        }]
+    } else {
+        Vec::new()
+    };
     Ok(Some(PlaqueLayout {
         rect: Some(rect),
         ink: translate_ink(&ink, offset_x, offset_y),
-        warnings: Vec::new(),
+        warnings,
+        cap_height_mm: Some(cap_height_mm),
     }))
 }

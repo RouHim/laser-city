@@ -2,7 +2,7 @@
 version: 1
 slug: "crates-frontend-src-card-settings-rs"
 primary_target: "crates/frontend/src/card_settings.rs"
-related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/url_config.rs","crates/frontend/src/card_export.rs","crates/frontend/src/cutout_model.rs","crates/frontend/style.css"]
+related_targets: ["crates/frontend/src/app.rs","crates/frontend/src/model.rs","crates/frontend/src/url_config.rs","crates/frontend/src/card_export.rs","crates/frontend/src/card_preview.rs","crates/frontend/src/cutout_model.rs","crates/frontend/style.css","crates/shared/src/plaque_layout.rs","crates/shared/src/cutout_geometry.rs","crates/shared/src/print_mesh.rs","crates/shared/src/preview_mesh.rs","crates/server/src/error_text.rs"]
 ---
 
 # Surface Brief: Settings and app state — image-look geometry with shareable URL configuration
@@ -14,47 +14,12 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
 
 ## Direction contract
 
-- **THESIS:** The settings make the physical image look controllable:
-  output size (width × height in mm, 100–1000 per axis, with common
-  picture-frame presets 300×200/400×300/500×400/700×500 that set both
-  values), excerpt width in meters (presets 1000/2000/5000, max 5000 m;
-  the excerpt height derives from the output aspect and is shown as a
-  read-only hint), class-based road widths with one global factor, frame
-  width and an optional cut-out place name whose plaque font is
-  selectable. The same valid configuration is shareable through the
-  address bar and restorable from a URL. Refused: per-road-class dialogs,
-  new widget types, a new color world, engraving modes, a share dialog,
-  a copy button, UI-only state in the URL, OSM snapshots, bed-size
-  presets or over-bed warnings (the user knows their printer; slicers
-  split oversized models).
-- **OWN-WORLD:** Apple-HIG materials, existing fill/separator tokens,
-  Inter, 9px control radii, the existing width-row/segmented rhythm and
-  quiet inline status copy. New since the STL initiative: an optional
-  visible label on NumberField (`.field-label`, used for "Breite"/"Höhe"
-  so the two output fields are distinguishable) and `.segmented.wrap`
-  for the frame-preset row; no new tokens, controls, overlays or motion.
-- **STORY:** The user adjusts output size (width and height fields with
-  visible labels plus frame-size pair presets), excerpt width, layers,
-  road-width factor, frame, optional place name and its plaque font. The
-  excerpt height derives from the output aspect at a uniform scale (no
-  distortion, no cropping); the hint under the excerpt field shows the
-  derived height in meters. Every valid change canonically replaces the
-  query string without adding a history entry. Opening a shared URL
-  restores place and settings, then fetches current OSM data. Invalid
-  known values produce an actionable German error (including a derived
-  excerpt height above 5000 m); unrelated query parameters survive
-  updates.
-- **FIRST VIEWPORT:** No layout change beyond the settings card: one
-  excerpt-width field instead of two, an "Ausgabegröße" section with
-  labeled width/height fields and the frame-preset row. The font select
-  stays in the Stadtname section below its checkbox; URL errors appear
-  in the existing preview error state.
-- **FORM:** Pinned Apple-HIG direction plus the explicitly approved
-  dimension-model and STL specification (grilling rounds 2026-12-28).
-  Local refinement without a visual roll. seed: none (pinned).
-- **FINISH:** Unreviewed and undocumented is unfinished; finish with
-  craft-floor self-review, fresh renders where tooling permits, detect,
-  tests and clippy.
+- **THESIS:** The existing settings make the physical image look controllable; the approved extension adds one manual top-sheet thickness, an upward city-plaque offset with a continuous equal-width connection to the bottom frame, and an STL-only horizontal mirror checkbox. The same valid configuration remains shareable through the address bar. Refused: a separate print mode, a new visual world, new widget families, automatic frame-lip detection, a new plaque font in this slice, and any mirrored preview.
+- **OWN-WORLD:** Apple-HIG materials, existing fill/separator tokens, Inter, 9px control radii, native inputs/selects/checkboxes, the existing NumberField and width-row/segmented rhythm, and quiet inline German status copy. No new tokens, overlays, motion, or visual redesign.
+- **STORY:** The user adjusts the existing map and cutout settings, then sets top thickness near Material/Export, moves the whole city plaque upward under Stadtname, and optionally mirrors only the downloaded STL for a build-plate-side front. Material selection offers a visible overridable thickness preset and warns on mismatch. Offset and thickness changes appear in preview and every export; the mirror checkbox never changes preview or laser files. Warnings explain map overlap, small print geometry, and material mismatch without blocking valid exports.
+- **FIRST VIEWPORT:** Preserve the incumbent cards and reading order. Add the offset NumberField below the existing Stadtname font select, the thickness NumberField beside Material Oberseite, and the native mirror checkbox directly beside the STL action. Keep the existing preview unmirrored and show the offset geometry in it. URL errors and warnings use the existing inline states.
+- **FORM:** Pinned Apple-HIG direction plus the explicitly approved mirror/thickness/font/frame specification from the grilling rounds. Local code-led Operate extension without a visual roll. seed: none (pinned).
+- **FINISH:** Unreviewed and undocumented is unfinished; finish with craft-floor self-review, fresh renders where tooling permits, detect, tests and clippy.
 
 ## Approved URL behavior
 
@@ -87,6 +52,15 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
 - The font flows through ExportInput -> CutoutInput.plaque_font ->
   layout_plaque -> render_outline_text; the shared-URL `font` parameter
   round-trips the slug and rejects unknown slugs with a German error.
+
+## Approved print/export extension (current implementation scope)
+
+- **Thickness:** one positive finite manual mm value (default 3 mm) drives the top sheet in 2D/3D preview, STL, and laser top exports. Backing remains separate (ID 1424, 3.5 mm). Catalog values are visible overridable presets, not a hard restriction; zero/negative/non-finite values are rejected. Material mismatch is warned, not silently corrected. With no selected material, ID 1 laser parameters remain the default.
+- **STL mirror:** default off; horizontal X mirror only in `build_stl_export`, after shared geometry is built and before/during watertight mesh generation so normals and manifoldness remain valid. No mirror in either preview or SVG/XCS/XS. Mirrored filenames/export status are explicit.
+- **Plaque offset:** default 0 mm, nonnegative upward Y offset in the final front view; whole plaque and ink move together and the offset is visible in preview and all exports. The plaque grows as a continuous equal-width extension to the bottom canvas edge, preserving one retained connection to the lower frame. Dynamic geometric maximum; invalid values produce actionable German errors rather than silent clamping. Entering the inner map is allowed but warned immediately and shown in preview.
+- **Print warnings:** retain the existing bold stencil font and through-cut letter geometry. Add non-blocking warnings with the actual post-shrink cap height below the chosen 5.0 mm threshold; the 0.4 mm-nozzle / approximately 0.8 mm stroke guidance is an explicit assumption, not a measured font property; preserve existing absolute geometric minimum and shrink/omission behavior. The nozzle assumption is explicit in UI copy, not represented as a universal guarantee.
+- **URL:** remain at schema v=2; add optional `thickness_mm`, `plaque_offset_y_mm`, and `mirror_stl` values with defaults omitted, stable canonical ordering, validation, duplicate rejection, and old-URL compatibility.
+- **Confirmed TDD seams:** shared `build_cutout(&CutoutInput)`; frontend `build_cutout_preview(&ExportInput)`, `build_export_pair(...)`, and `build_stl_export(&ExportInput)`; `parse_query`/`serialize_query`/`config_from_raw`; browser verification for native German Operate controls and intentionally unmirrored preview.
 
 ## Verification
 
@@ -140,3 +114,9 @@ NumberField pattern, native controls and German UI copy. No visual redesign.
   derived-height validation now also covers place-less URLs, the removed
   `span_height` parameter is rejected instead of silently preserved, and
   invalid output height reports "Höhe" instead of "Breite".
+
+### Print and frame controls (this branch)
+- Verified with `cargo fmt --all -- --check`, native workspace clippy and wasm32 frontend clippy with warnings denied, `cargo test --workspace` (364 tests: 108 frontend, 46 server, 210 shared), trunk 0.22.3 and the server build. `scripts/check-surface-briefs.py` and `git diff --check` pass.
+- Browser acceptance used the own Chromium CDP endpoint with a mocked `/api/map` response because the public Overpass request returned HTTP 504. Desktop and 390 px mobile captures cover mirror-on, offset/map-warning, material preset plus manual override, small-print advisory, invalid offset and loaded mobile states. The mirror checkbox leaves the SVG unchanged; no console warnings or exceptions remain; no horizontal overflow was found.
+- `impeccable detect --json --changed` returned `[]`. Craft-floor self-review covered the incumbent Apple-HIG Operate patterns, native controls, German copy, states, spacing and responsive renders; no visual tokens changed, so DESIGN.md is unchanged. The unavailable specialist reviewer/documenter was replaced by this disclosed pragmatic self-review.
+- `scripts/verify-stl.sh` passed the default OrcaSlicer gate (200 x 150 x 3 mm, one manifold part). Manual-thickness and mirrored STL variants are covered by native export/mesh tests, including bounds, winding and watertightness.

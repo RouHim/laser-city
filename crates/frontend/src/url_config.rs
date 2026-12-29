@@ -24,6 +24,9 @@ pub struct UrlConfig {
     pub city_name_enabled: bool,
     pub plaque_font: PlaqueFont,
     pub material_id: u32,
+    pub thickness_mm: f64,
+    pub mirror_stl: bool,
+    pub plaque_offset_y_mm: f64,
 }
 
 impl Default for UrlConfig {
@@ -39,6 +42,9 @@ impl Default for UrlConfig {
             city_name_enabled: true,
             plaque_font: PlaqueFont::default(),
             material_id: DEFAULT_MATERIAL_ID,
+            thickness_mm: 3.0,
+            mirror_stl: false,
+            plaque_offset_y_mm: 0.0,
         }
     }
 }
@@ -48,6 +54,8 @@ fn validate_config(config: &UrlConfig) -> Result<(), String> {
         return Err("Bitte mindestens einen Layer aktivieren.".to_string());
     }
     let _ = crate::model::resolve_material(Some(config.material_id))?;
+    crate::model::validate_thickness_mm(config.thickness_mm)?;
+    crate::model::validate_plaque_offset_y_mm(config.plaque_offset_y_mm)?;
     // The derived excerpt height is validated for every config, with or
     // without a place: a place-less shared URL must not canonicalize an
     // impossible aspect either.
@@ -85,6 +93,9 @@ pub fn config_from_raw(
     city_name_enabled: bool,
     plaque_font: PlaqueFont,
     material_id: Option<u32>,
+    thickness_raw: &str,
+    mirror_stl: bool,
+    plaque_offset_y_raw: &str,
 ) -> Result<UrlConfig, String> {
     let config = UrlConfig {
         place,
@@ -97,6 +108,9 @@ pub fn config_from_raw(
         city_name_enabled,
         plaque_font,
         material_id: material_id.unwrap_or(DEFAULT_MATERIAL_ID),
+        thickness_mm: crate::model::parse_thickness_mm(thickness_raw)?,
+        mirror_stl,
+        plaque_offset_y_mm: crate::model::parse_plaque_offset_y_mm(plaque_offset_y_raw)?,
     };
     validate_config(&config)?;
     Ok(config)
@@ -137,6 +151,9 @@ fn is_config_key(key: &str) -> bool {
             | "city_name"
             | "font"
             | "material"
+            | "thickness_mm"
+            | "mirror_stl"
+            | "plaque_offset_y_mm"
     )
 }
 
@@ -213,6 +230,23 @@ pub fn parse_query(query: &str) -> Result<Option<UrlConfig>, String> {
                 config.material_id = value.as_ref().parse::<u32>().map_err(|_| {
                     format!("„{value}“ ist keine gültige Material-ID in der geteilten URL.")
                 })?;
+            }
+            "thickness_mm" => {
+                config.thickness_mm = crate::model::parse_thickness_mm(value.as_ref())?;
+            }
+            "mirror_stl" => {
+                config.mirror_stl = match value.as_ref() {
+                    "true" => true,
+                    "false" => false,
+                    other => {
+                        return Err(format!(
+                            "„{other}“ ist kein gültiger Wert für „mirror_stl“; erwartet wird true oder false."
+                        ));
+                    }
+                };
+            }
+            "plaque_offset_y_mm" => {
+                config.plaque_offset_y_mm = crate::model::parse_plaque_offset_y_mm(value.as_ref())?;
             }
             _ => {}
         }
@@ -310,6 +344,15 @@ pub fn serialize_query(config: &UrlConfig, current_query: &str) -> Result<String
     if config.material_id != defaults.material_id {
         serializer.append_pair("material", &config.material_id.to_string());
     }
+    if config.thickness_mm != defaults.thickness_mm {
+        serializer.append_pair("thickness_mm", &config.thickness_mm.to_string());
+    }
+    if config.mirror_stl {
+        serializer.append_pair("mirror_stl", "true");
+    }
+    if config.plaque_offset_y_mm != defaults.plaque_offset_y_mm {
+        serializer.append_pair("plaque_offset_y_mm", &config.plaque_offset_y_mm.to_string());
+    }
     let config_query = serializer.finish();
     if foreign_query.is_empty() {
         Ok(config_query)
@@ -400,6 +443,9 @@ mod tests {
             city_name_enabled: false,
             plaque_font: PlaqueFont::DejaVuSerif,
             material_id: 174,
+            thickness_mm: 4.25,
+            mirror_stl: true,
+            plaque_offset_y_mm: 12.5,
         }
     }
 
@@ -415,6 +461,9 @@ mod tests {
             city_name_enabled: true,
             plaque_font: PlaqueFont::default(),
             material_id: 1,
+            thickness_mm: 3.0,
+            mirror_stl: false,
+            plaque_offset_y_mm: 0.0,
         }
     }
 
@@ -431,7 +480,7 @@ mod tests {
 
         assert_eq!(
             query,
-            "v=2&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&width_mm=250&height_mm=180&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&font=dejavu-serif&material=174"
+            "v=2&lat=52.52&lon=13.405&name=Berlin%2C+Deutschland&span_width=2500&width_mm=250&height_mm=180&layers=roads%2Cwater%2Cparks&width_factor=1.5&frame_width_mm=8&city_name=false&font=dejavu-serif&material=174&thickness_mm=4.25&mirror_stl=true&plaque_offset_y_mm=12.5"
         );
     }
 
@@ -580,6 +629,9 @@ mod tests {
             false,
             PlaqueFont::DejaVuSerif,
             Some(174),
+            "4.25",
+            true,
+            "12.5",
         )
         .expect("valid raw values");
 
@@ -603,6 +655,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             Some(1),
+            "3",
+            false,
+            "0",
         )
         .expect_err("empty layers must fail");
 
@@ -629,6 +684,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             Some(999_999),
+            "3",
+            false,
+            "0",
         )
         .expect_err("unknown material");
         let parse_error = parse_query("v=2&material=999999").expect_err("unknown material");
@@ -677,6 +735,9 @@ mod tests {
                     true,
                     PlaqueFont::default(),
                     Some(1),
+                    "3",
+                    false,
+                    "0",
                 )
                 .is_err(),
                 "{lat},{lon}"
@@ -711,6 +772,9 @@ mod tests {
                 true,
                 PlaqueFont::default(),
                 Some(1),
+                "3",
+                false,
+                "0",
             )
             .is_err()
         );
@@ -745,6 +809,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         )
         .expect("valid raw defaults");
 
@@ -752,6 +819,54 @@ mod tests {
             serialize_query(&config, "").expect("serializable defaults"),
             "v=2"
         );
+    }
+
+    #[test]
+    fn given_thickness_param_when_using_url_config_then_validates_and_roundtrips() {
+        let parsed = parse_query("v=2&thickness_mm=4.25")
+            .expect("valid thickness URL")
+            .expect("configuration present");
+        assert_eq!(parsed.thickness_mm, 4.25);
+        assert_eq!(
+            serialize_query(&parsed, "").expect("canonical thickness URL"),
+            "v=2&thickness_mm=4.25"
+        );
+
+        for query in [
+            "v=2&thickness_mm=0",
+            "v=2&thickness_mm=-1",
+            "v=2&thickness_mm=NaN",
+            "v=2&thickness_mm=abc",
+        ] {
+            assert!(parse_query(query).is_err(), "{query} must fail");
+        }
+
+        let old_url = parse_query("v=2&material=174")
+            .expect("old URLs remain valid")
+            .expect("configuration present");
+        assert_eq!(old_url.thickness_mm, 3.0);
+    }
+
+    #[test]
+    fn given_print_params_when_using_url_config_then_roundtrip_and_reject_invalid_values() {
+        let parsed = parse_query("v=2&mirror_stl=true&plaque_offset_y_mm=10")
+            .expect("valid print URL")
+            .expect("configuration present");
+        assert!(parsed.mirror_stl);
+        assert_eq!(parsed.plaque_offset_y_mm, 10.0);
+        assert_eq!(
+            serialize_query(&parsed, "").expect("canonical print URL"),
+            "v=2&mirror_stl=true&plaque_offset_y_mm=10"
+        );
+
+        assert!(parse_query("v=2&mirror_stl=yes").is_err());
+        assert!(parse_query("v=2&plaque_offset_y_mm=-1").is_err());
+        assert!(parse_query("v=2&plaque_offset_y_mm=NaN").is_err());
+        let old_url = parse_query("v=2")
+            .expect("old URL remains valid")
+            .expect("configuration present");
+        assert!(!old_url.mirror_stl);
+        assert_eq!(old_url.plaque_offset_y_mm, 0.0);
     }
 
     #[test]

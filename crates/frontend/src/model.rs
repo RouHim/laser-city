@@ -116,6 +116,8 @@ pub fn plan_preview(
     enabled: &HashSet<Layer>,
     width_factor_raw: &str,
     frame_width_raw: &str,
+    thickness_raw: &str,
+    plaque_offset_y_raw: &str,
 ) -> PreviewPlan {
     if place.is_none() {
         return PreviewPlan::Immediate(PreviewState::Empty);
@@ -127,6 +129,8 @@ pub fn plan_preview(
         derive_span_height_m(span_width_m, width_mm, height_mm)?;
         parse_width_factor(width_factor_raw)?;
         parse_frame_width_mm(frame_width_raw)?;
+        parse_thickness_mm(thickness_raw)?;
+        parse_plaque_offset_y_mm(plaque_offset_y_raw)?;
         Ok(())
     })();
     if let Err(message) = validation {
@@ -176,6 +180,18 @@ pub struct ExportInput {
     pub plaque_font: PlaqueFont,
     /// Chosen material for the top sheet; `None` uses the default ID 1.
     pub material: Option<XcsMaterial>,
+    /// Manual physical top-sheet thickness in mm. Material catalog values
+    /// are only presets for this value, never an implicit override.
+    pub thickness_mm: f64,
+    /// Mirror only the binary STL across the vertical canvas axis.
+    pub mirror_stl: bool,
+    /// Upward plaque offset in mm; zero preserves the legacy layout.
+    pub plaque_offset_y_mm: f64,
+}
+
+/// Returns the validated manual top-sheet thickness.
+pub fn effective_thickness_mm(input: &ExportInput) -> Result<f64, String> {
+    validate_thickness_mm(input.thickness_mm)
 }
 
 /// Parses a numeric range input (German decimal comma accepted). `unit`
@@ -228,6 +244,53 @@ pub fn parse_frame_width_mm(input: &str) -> Result<f64, String> {
     )
 }
 
+/// Validates a manual top-sheet thickness. Catalog values are presets,
+/// not a restriction on the physical value the user can enter.
+pub fn validate_thickness_mm(value: f64) -> Result<f64, String> {
+    if !value.is_finite() || value <= 0.0 {
+        return Err(format!(
+            "Materialdicke {value} mm ist ungültig: bitte eine positive endliche Zahl eingeben."
+        ));
+    }
+    Ok(value)
+}
+
+/// Parses the single manual top-sheet thickness in millimeters.
+pub fn parse_thickness_mm(input: &str) -> Result<f64, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Bitte eine Materialdicke in mm eingeben.".to_string());
+    }
+    let normalized = trimmed.replace(',', ".");
+    let value = normalized.parse::<f64>().map_err(|_| {
+        format!("„{trimmed}“ ist keine gültige Materialdicke. Bitte z. B. 3 eingeben.")
+    })?;
+    validate_thickness_mm(value)
+}
+
+/// Validates the nonnegative upward plaque offset before geometry layout.
+pub fn validate_plaque_offset_y_mm(value: f64) -> Result<f64, String> {
+    if !value.is_finite() || value < 0.0 {
+        return Err(format!(
+            "Schild-Offset {value} mm ist ungültig: bitte eine nichtnegative endliche Zahl eingeben."
+        ));
+    }
+    Ok(value)
+}
+
+/// Parses the manual upward plaque offset in millimeters.
+pub fn parse_plaque_offset_y_mm(input: &str) -> Result<f64, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Bitte einen Schild-Offset in mm eingeben.".to_string());
+    }
+    let normalized = trimmed.replace(',', ".");
+    let value = normalized.parse::<f64>().map_err(|_| {
+        format!("„{trimmed}“ ist kein gültiger Schild-Offset. Bitte z. B. 10 eingeben.")
+    })?;
+    validate_plaque_offset_y_mm(value)
+}
+
 /// Collects the inputs for the physical cutout export.
 #[allow(clippy::too_many_arguments)]
 pub fn collect_cutout_export_input(
@@ -242,6 +305,9 @@ pub fn collect_cutout_export_input(
     city_name_enabled: bool,
     plaque_font: PlaqueFont,
     material_id: Option<u32>,
+    thickness_raw: &str,
+    mirror_stl: bool,
+    plaque_offset_y_raw: &str,
 ) -> Result<ExportInput, String> {
     let place = place.ok_or_else(|| "Bitte zuerst einen Ort auswählen.".to_string())?;
     let width_mm = parse_width_mm(width_raw)?;
@@ -266,6 +332,8 @@ pub fn collect_cutout_export_input(
     let width_factor = parse_width_factor(width_factor_raw)?;
     let frame_width_mm = parse_frame_width_mm(frame_width_raw)?;
     let city_name = city_name_enabled.then(|| short_place_name(&place.display_name));
+    let thickness_mm = parse_thickness_mm(thickness_raw)?;
+    let plaque_offset_y_mm = parse_plaque_offset_y_mm(plaque_offset_y_raw)?;
     Ok(ExportInput {
         place_name: place.display_name.clone(),
         bbox,
@@ -278,6 +346,9 @@ pub fn collect_cutout_export_input(
         city_name,
         plaque_font,
         material,
+        thickness_mm,
+        mirror_stl,
+        plaque_offset_y_mm,
     })
 }
 
@@ -303,6 +374,23 @@ pub fn material_option_label(material: &XcsMaterial) -> String {
         material.name_de,
         format_de_number(material.thickness_mm)
     )
+}
+
+/// Explains a manual/catalog mismatch without changing either value.
+pub fn material_thickness_warning(
+    material: Option<&XcsMaterial>,
+    thickness_mm: f64,
+) -> Option<String> {
+    let material = material?;
+    if !thickness_mm.is_finite() || (material.thickness_mm - thickness_mm).abs() <= 0.000_001 {
+        return None;
+    }
+    Some(format!(
+        "Die manuelle Dicke {} mm weicht vom Katalogwert {} mm für {} ab. Der manuelle Wert wird verwendet; bitte Material und Schnittparameter prüfen.",
+        format_de_number(thickness_mm),
+        format_de_number(material.thickness_mm),
+        material.name_de,
+    ))
 }
 
 /// Formats a number for German UI inputs: integers without decimals,
@@ -513,6 +601,14 @@ pub fn geo_error_message(error: &GeoError) -> String {
             "Bitte Ausgabebreite vergrößern oder Rahmenbreite verringern."
         )
         .to_string(),
+        GeoError::InvalidPlaqueOffsetYMm(value) => format!(
+            "Schild-Offset {value} mm ist ungültig: bitte eine nichtnegative endliche Zahl eingeben."
+        ),
+        GeoError::PlaqueOffsetExceedsCanvas { value, maximum } => format!(
+            "Schild-Offset {} mm ist zu groß: für dieses Schild sind maximal {} mm möglich. Bitte Offset verringern oder Ausgabehöhe beziehungsweise Schriftgröße anpassen.",
+            format_de_number(*value),
+            format_de_number(*maximum),
+        ),
         GeoError::ExportFailed(reason) => format!("Export fehlgeschlagen: {reason}"),
         GeoError::InvalidSpanM(span) => {
             format!("Ausschnitt-Größe {span} m ist ungültig: bitte eine positive Zahl eingeben.")
@@ -926,6 +1022,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             Some(1),
+            "3",
+            false,
+            "0",
         )
         .expect("cutout export input");
 
@@ -935,7 +1034,34 @@ mod tests {
         assert_eq!(input.height_mm, 200.0);
         assert_eq!(input.city_name.as_deref(), Some("Berlin"));
         assert_eq!(input.material.expect("material").id, 1);
+        assert_eq!(input.thickness_mm, 3.0);
         assert_eq!(input.response.layers.len(), 2);
+    }
+
+    #[test]
+    fn given_manual_print_settings_when_collecting_input_then_they_are_preserved() {
+        let input = collect_cutout_export_input(
+            Some(&sample_place()),
+            "200",
+            "2000",
+            "200",
+            &MapState::Ready(sample_response()),
+            &default_enabled_layers(),
+            "1",
+            "3",
+            true,
+            PlaqueFont::default(),
+            Some(174),
+            "4,25",
+            true,
+            "12,5",
+        )
+        .expect("manual print settings are preserved");
+
+        assert_eq!(input.material.expect("material").id, 174);
+        assert_eq!(input.thickness_mm, 4.25);
+        assert!(input.mirror_stl);
+        assert_eq!(input.plaque_offset_y_mm, 12.5);
     }
 
     #[test]
@@ -952,6 +1078,9 @@ mod tests {
             false,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         )
         .expect("cutout export input");
 
@@ -973,6 +1102,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         );
 
         assert_eq!(
@@ -995,6 +1127,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         );
 
         assert!(result.expect_err("error").contains("noch geladen"));
@@ -1014,6 +1149,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         );
 
         assert!(
@@ -1038,6 +1176,9 @@ mod tests {
             true,
             PlaqueFont::default(),
             None,
+            "3",
+            false,
+            "0",
         );
 
         assert!(result.expect_err("error").contains("Breitenfaktor"));
@@ -1118,6 +1259,8 @@ mod tests {
             &roads_enabled(),
             "1",
             "6",
+            "3",
+            "0",
         );
 
         assert_eq!(plan, PreviewPlan::Immediate(PreviewState::Empty));
@@ -1140,6 +1283,8 @@ mod tests {
                 &roads_enabled(),
                 "1",
                 "6",
+                "3",
+                "0",
             );
 
             assert_eq!(
@@ -1166,6 +1311,8 @@ mod tests {
                 &roads_enabled(),
                 "1",
                 "6",
+                "3",
+                "0",
             );
 
             assert!(
@@ -1187,6 +1334,8 @@ mod tests {
                 &roads_enabled(),
                 width_factor,
                 frame_width,
+                "3",
+                "0",
             );
 
             assert!(
@@ -1208,6 +1357,8 @@ mod tests {
             &HashSet::new(),
             "3",
             "1",
+            "3",
+            "0",
         );
 
         assert_eq!(
@@ -1227,6 +1378,8 @@ mod tests {
             &HashSet::new(),
             "1",
             "6",
+            "3",
+            "0",
         );
 
         assert_eq!(
@@ -1249,6 +1402,8 @@ mod tests {
                 &roads_enabled(),
                 "1",
                 "6",
+                "3",
+                "0",
             );
 
             assert_eq!(plan, PreviewPlan::Immediate(PreviewState::Loading));
@@ -1266,6 +1421,8 @@ mod tests {
             &roads_enabled(),
             "1",
             "6",
+            "3",
+            "0",
         );
 
         assert_eq!(
@@ -1287,8 +1444,37 @@ mod tests {
             &roads_enabled(),
             "0,25",
             "6",
+            "3",
+            "0",
         );
 
         assert_eq!(plan, PreviewPlan::Build);
+    }
+
+    #[test]
+    fn given_manual_thickness_when_parsing_then_accepts_positive_finite_mm() {
+        assert_eq!(parse_thickness_mm("3").expect("integer"), 3.0);
+        assert_eq!(parse_thickness_mm(" 4,25 ").expect("comma"), 4.25);
+    }
+
+    #[test]
+    fn given_invalid_manual_thickness_when_parsing_then_actionable_error() {
+        for raw in ["", "abc", "0", "-1", "NaN", "inf"] {
+            assert!(parse_thickness_mm(raw).is_err(), "{raw:?} must fail");
+        }
+        assert!(
+            parse_thickness_mm("0")
+                .expect_err("zero must fail")
+                .contains("positive endliche")
+        );
+    }
+
+    #[test]
+    fn given_plaque_offset_when_parsing_then_accepts_only_nonnegative_finite_mm() {
+        assert_eq!(parse_plaque_offset_y_mm("0").expect("zero"), 0.0);
+        assert_eq!(parse_plaque_offset_y_mm(" 1,5 ").expect("comma"), 1.5);
+        for raw in ["", "abc", "-0,1", "NaN", "inf"] {
+            assert!(parse_plaque_offset_y_mm(raw).is_err(), "{raw:?} must fail");
+        }
     }
 }
