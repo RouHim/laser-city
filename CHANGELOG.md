@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/RouHim/laser-city/compare/v1.0.0...v1.1.0) (2026-12-29)
+
+
+### Features
+
+* **print:** add material and plaque controls ([#23](https://github.com/RouHim/laser-city/issues/23)) ([7e35473](https://github.com/RouHim/laser-city/commit/7e354730b7d2883a6754d5420dfd1b0619b160a0))
+
 # [1.0.0](https://github.com/RouHim/laser-city/compare/v0.8.0...v1.0.0) (2026-12-28)
 
 
