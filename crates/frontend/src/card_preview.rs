@@ -94,9 +94,6 @@ pub fn PreviewCard(
             {move || match preview.get() {
                 PreviewState::Ready(data) => {
                     let warnings = data.warnings.clone();
-                    let show_print_recommendation = warnings
-                        .iter()
-                        .any(|warning| warning.contains("3D-Druck"));
                     view! {
                         <div class="preview-meta">
                             <p class="hint">
@@ -112,11 +109,6 @@ pub fn PreviewCard(
                             <p class="hint">
                                 {"Oberseite und separate, nur schneidende Rückseite (je Seite 1 mm kleiner)."}
                             </p>
-                            {show_print_recommendation.then(|| view! {
-                                <p class="hint">
-                                    {"3D-Druck-Empfehlung (Annahme: 0,4-mm-Düse): etwa 5–6 mm Schrifthöhe und ungefähr 0,8 mm Strichstärke; bitte einen Probedruck machen."}
-                                </p>
-                            })}
                             {warnings
                                 .into_iter()
                                 .map(|warning| view! {

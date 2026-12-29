@@ -22,6 +22,8 @@ use laser_city_shared::plaque_font::PlaqueFont;
 
 use crate::dto::{BboxDto, GeocodeResult, MapResponse, WayDto};
 
+pub const DEFAULT_THICKNESS_MM: f64 = 3.0;
+
 /// State of the place search.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchState {
@@ -377,11 +379,13 @@ pub fn material_option_label(material: &XcsMaterial) -> String {
 }
 
 /// Explains a manual/catalog mismatch without changing either value.
+/// `None` is the effective default material ID 1, just as in the exporter.
 pub fn material_thickness_warning(
     material: Option<&XcsMaterial>,
     thickness_mm: f64,
 ) -> Option<String> {
-    let material = material?;
+    let default_material = find_material(1);
+    let material = material.or(default_material.as_ref())?;
     if !thickness_mm.is_finite() || (material.thickness_mm - thickness_mm).abs() <= 0.000_001 {
         return None;
     }
@@ -871,6 +875,16 @@ mod tests {
         assert!(geo_error_message(&GeoError::ExportFailed("xyz".to_string())).contains("xyz"));
         assert!(geo_error_message(&GeoError::InvalidSpanM(0.0)).contains("Ausschnitt-Größe 0 m"));
         assert!(
+            geo_error_message(&GeoError::InvalidPlaqueOffsetYMm(-0.1)).contains("Schild-Offset")
+        );
+        assert!(
+            geo_error_message(&GeoError::PlaqueOffsetExceedsCanvas {
+                value: 1000.0,
+                maximum: 84.136,
+            })
+            .contains("maximal 84,136 mm")
+        );
+        assert!(
             geo_error_message(&GeoError::GeometryBudgetExceeded("test")).contains("zu komplex")
         );
     }
@@ -1208,6 +1222,19 @@ mod tests {
     fn given_number_when_formatting_german_then_uses_integer_or_decimal_comma() {
         assert_eq!(format_de_number(2000.0), "2000");
         assert_eq!(format_de_number(1.5), "1,5");
+    }
+
+    #[test]
+    fn given_default_material_when_checking_manual_thickness_then_warning_uses_default_catalog_value()
+     {
+        let warning = material_thickness_warning(None, 4.25)
+            .expect("the effective default material must be checked");
+
+        assert!(warning.contains("Katalogwert 3 mm"), "{warning}");
+        assert!(
+            warning.contains("Der manuelle Wert wird verwendet"),
+            "{warning}"
+        );
     }
 
     #[test]

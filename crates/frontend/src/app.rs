@@ -321,6 +321,8 @@ pub fn App() -> impl IntoView {
                     if !gate.is_current(request_id) {
                         return;
                     }
+                    // The effect tracks map_state above; this gated future
+                    // reads only the latest snapshot without subscribing again.
                     let input = collect_cutout_export_input(
                         current_place.as_ref(),
                         &width_raw,

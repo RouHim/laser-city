@@ -11,8 +11,9 @@ use crate::card_settings::NumberField;
 use crate::dto::GeocodeResult;
 use crate::export::{self, CutoutExportFormat};
 use crate::model::{
-    ExportStatus, MapState, PreviewState, collect_cutout_export_input, format_de_number,
-    material_option_label, material_thickness_warning, parse_material_id, parse_thickness_mm,
+    DEFAULT_THICKNESS_MM, ExportStatus, MapState, PreviewState, collect_cutout_export_input,
+    format_de_number, material_option_label, material_thickness_warning, parse_material_id,
+    parse_thickness_mm,
 };
 
 const CATALOG_ERROR_MESSAGE: &str = concat!(
@@ -220,7 +221,7 @@ pub fn ExportCard(
                                 if let Some(material) = id.and_then(find_material) {
                                     thickness_input.set(format_de_number(material.thickness_mm));
                                 } else if id.is_none() {
-                                    thickness_input.set(format_de_number(3.0));
+                                    thickness_input.set(format_de_number(DEFAULT_THICKNESS_MM));
                                 }
                                 material_error.set(None);
                             }
@@ -300,7 +301,7 @@ pub fn ExportCard(
                 >
                     {"STL herunterladen"}
                 </button>
-                <label class="check-row stl-mirror-row">
+                <label class="check-row">
                     <input
                         type="checkbox"
                         prop:checked=move || mirror_stl.get()

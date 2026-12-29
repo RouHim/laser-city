@@ -375,6 +375,22 @@ mod tests {
     }
 
     #[test]
+    fn given_default_material_when_building_pair_then_mismatch_warning_is_returned() {
+        let mut input = text_only_input();
+        input.material = None;
+        input.thickness_mm = 4.25;
+
+        let pair = build_export_pair(&input, CutoutExportFormat::Xcs, 0).expect("XCS pair");
+
+        assert!(
+            pair.warnings
+                .iter()
+                .any(|warning| warning.contains("Katalogwert 3 mm"))
+        );
+        assert_eq!(laser_plane_thickness(&pair.top.content), 4.25);
+    }
+
+    #[test]
     fn given_overlong_city_name_when_building_pair_then_warning_is_returned_without_plaque() {
         let mut input = text_only_input();
         input.width_mm = 40.0;

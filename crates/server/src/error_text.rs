@@ -101,6 +101,14 @@ mod tests {
             ),
             (GeoError::NoLayersSelected, "Keine Layer"),
             (GeoError::FrameExceedsCanvas, "Rahmen"),
+            (GeoError::InvalidPlaqueOffsetYMm(-0.1), "Schild-Offset"),
+            (
+                GeoError::PlaqueOffsetExceedsCanvas {
+                    value: 1000.0,
+                    maximum: 84.136,
+                },
+                "maximal",
+            ),
             (GeoError::ExportFailed("xyz".to_string()), "Export"),
             (GeoError::InvalidSpanM(0.0), "Ausschnitt"),
         ];
@@ -128,6 +136,11 @@ mod tests {
             },
             GeoError::NoLayersSelected,
             GeoError::FrameExceedsCanvas,
+            GeoError::InvalidPlaqueOffsetYMm(-0.1),
+            GeoError::PlaqueOffsetExceedsCanvas {
+                value: 1000.0,
+                maximum: 84.136,
+            },
             GeoError::InvalidSpanM(0.0),
             GeoError::GeometryBudgetExceeded("test"),
         ];

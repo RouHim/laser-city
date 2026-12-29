@@ -42,7 +42,7 @@ impl Default for UrlConfig {
             city_name_enabled: true,
             plaque_font: PlaqueFont::default(),
             material_id: DEFAULT_MATERIAL_ID,
-            thickness_mm: 3.0,
+            thickness_mm: crate::model::DEFAULT_THICKNESS_MM,
             mirror_stl: false,
             plaque_offset_y_mm: 0.0,
         }
